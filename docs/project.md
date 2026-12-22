@@ -37,7 +37,7 @@
                                                           ↓
 回答＋引用 ← 出典検証 ← 裁定推論 ← 候補統合・再順位付け
                               ↑
-         決定的validators + 処理順Observation（関係時のみ）+ 残余LLM検証（宣言条件・前提差分）
+         処理順Observation（関係時のみ）+ LLM検証（宣言条件・前提差分）
                                           ↑
                          複数のルール/Q&A検索 ← RuleConcept注入
                                           ↑
@@ -58,12 +58,11 @@
 - `fetch_card_from_official_db()` — 公式DBからカード能力を取得（検索POST→id特定→詳細GET）。ローカルキャッシュを先に確認し、ミスまたはTTL切れの場合のみ公式へ取得しに行く
 - `plan_search()` — 質問を固有名・イベント・汎用ルール概念に構造化し、Q&A用と総合ルール用の短い検索語を複数生成する。LLMの出力は検索補助にだけ使い、回答根拠にはしない
 - `resolve_scenario_cards()` — 質問中の複数カードを公式DBで解決し、カード種類・文明・パワー・コスト・種族・能力テキストを取得する。名前一致しない近似候補は採用しない
-- `build_scenario_facts()` — 質問で主張された事実を `ScenarioFacts` に落とす。カード属性は公式DBで上書きし、LLM推測は validator に渡さない
-- `classify_issues()` — 論点分類（マナ支払い・視点・待機能力・処理順など）。`RuleConcept` 解決と決定的 validator 起動の入口。`orderRelevant` で処理順フェーズの要否を決める
+- `build_scenario_facts()` — 質問で主張された事実を `ScenarioFacts` に落とす。カード属性は公式DBで上書きし、LLMの推測で上書きしない。論点分類と、LLMに渡すヒントに使う
+- `classify_issues()` — 論点分類（マナ支払い・視点・待機能力・処理順など）。`RuleConcept` 解決の入口。`orderRelevant` で処理順フェーズの要否を決める
 - `search_rules_and_qa()` — 検索プランの複数クエリを実行し、重複を統合・再順位付けする。公式Q&Aは `qa_w`、総合ルールはローカル索引を使う。ontology の `ruleRefs` / `qaSeeds` を強制注入する
-- `run_validators()` — 汎用ルールを純関数で判定（例: 多色マナ支払い）。`not_allowed` のときは LLM を介さず総合ルール引用付き回答を組み立て、Evidence Gate へ渡す
 - `verify_resolution_order()` — 処理順・同時誘発が論点のときだけ。開始イベントを動的に選び、誘発と解決の分離・101.4a の解決キュー観察を短い制約として後段へ渡す（原則全文は積み増ししない）
-- `verify_declaration_preconditions()` — 使用宣言時点のクリーチャーを固定し、各能力の文明・種族・コスト・パワー条件を公式カード情報と照合する。後の進化や効果解決で条件を満たしても、宣言時点へ遡って許可しない（決定的に解けない残余をLLMが担当）
+- `verify_declaration_preconditions()` — 使用宣言時点のクリーチャーを固定し、各能力の文明・種族・コスト・パワー条件を公式カード情報と照合する。後の進化や効果解決で条件を満たしても、宣言時点へ遡って許可しない（判断はLLMが行う）
 - `generate_answer()` — 論拠付き回答の生成（内部はJSON。詳細は `docs/answer_format.md`）
 
 最終段階で **Evidence Gate（出典ゲート）** を設ける。
@@ -273,7 +272,7 @@ web/data/cards/bundled-cards.json  # data/cards を固めたデプロイ同梱�
 
 1. **v1**: 見出し単位のチャンク分割 + キーワード検索 + ルール番号のメタデータ付与（ルール番号は正規表現で機械的に抽出でき実装コストが低く、引用精度に直結するためv1に含める）
 2. **v2（一部実装）**: キーワード能力名の静的辞書（`web/src/lib/rules/keywordDictionary.ts`）。質問に「侵略」「革命チェンジ」「ニンジャ・ストライク」「Zラッシュ」等が出たら、対応する総合ルール節を検索結果へ無条件注入する。曖昧検索の漏れを防ぐ。検索プランの `cardMentions` にキーワード能力名が混入した場合はカード解決対象から除外する（カード名ではない）
-3. **v2.5（実装済）**: 論点オントロジー（`web/src/lib/rules/ontology/`）。`IssueKind` → `RuleConcept`（`ruleRefs` / `qaSeeds` / 任意の決定的 validator）を束ね、検索へ強制注入する。LLMに汎用ルールを毎回推論させない
+3. **v2.5（実装済）**: 論点オントロジー（`web/src/lib/rules/ontology/`）。`IssueKind` → `RuleConcept`（`ruleRefs` / `qaSeeds` / 原則とよくある誤推論）を束ね、検索へ強制注入する。LLMに汎用ルールを毎回推論させない
 4. **v3**: Q&A同士の「類似例」リンクをグラフ索引として活用。加えて、シナリオ検証で引用Q&Aの前提と本件の差分（`precedentDiffs`）を列挙し、結論だけの誤流用を抑止する
 5. **視点固定（実装済）**: 「自分／相手」は能力コントローラー視点。強制選択カード（例: 同期の妖精）では錨となる公式Q&A（例: 43917）を検索結果へ強制注入し、検証器で `perspectiveChecks` を行う。issue registry（`classifyIssues`）経由で ontology と接続する
 
@@ -282,9 +281,8 @@ web/data/cards/bundled-cards.json  # data/cards を固めたデプロイ同梱�
 新しい汎用論点を足すときは、カード個別の if ではなく次の順で束を増やす。
 
 1. `IssueKind` と検出条件を `classifyIssues`（または専用 matcher）に追加する
-2. `concepts.ts` に `RuleConcept`（`ruleRefs` / `qaSeeds` / `validatorId`）を登録する
-3. 決定的に解けるなら `validators/` に純関数を追加し、`runValidators` から呼ぶ
-4. 評価ケースを `docs/eval/` に1件以上置き、単位テストまたは `scripts/smoke/smoke-*.ts` で回帰する
+2. `concepts.ts` に `RuleConcept`（`ruleRefs` / `qaSeeds` / `invariants` / `commonFallacies`）を登録する
+3. 評価ケースを `docs/eval/` に1件以上置き、単位テストまたは `scripts/smoke/smoke-*.ts` で回帰する
 
 ## モデル
 
@@ -337,7 +335,7 @@ web/data/cards/bundled-cards.json  # data/cards を固めたデプロイ同梱�
 
 ### ゲーム進行ステップ駆動の裁定推論に切り替えるか
 
-→ **狭い validator の積み上げでは足りない。別ブランチで最小スパイクする方針。**  
+→ **未採用。試すなら別ブランチで最小スパイクする。** 論点ごとに純関数で可否を決める validator は、例外が多くスケールしなかったため2026-10-22に削除した。  
 時系列クラス（TP優先無視・110.5a 無視）は、原則プロンプトでも「バトル／手札」短絡でも再発する（封印メタ／山札下メタ×出た時など）。  
 デュエマ全体を if 分岐で書き切るのも非現実的なので、master の応急手当と切り離し、`出す時＋同時誘発＋101.4a` だけを実験ブランチで試す。  
 記録: `docs/research/inference_approaches.md`

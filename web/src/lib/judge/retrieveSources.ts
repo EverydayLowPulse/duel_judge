@@ -32,7 +32,7 @@ export async function retrieveOfficialSources(input: {
   seedQaIds?: string[];
   /** プラン外でも追加で走らせる Q&A 検索語 */
   extraQaQueries?: string[];
-  /** ontology / validator から必ず注入するルール節 */
+  /** 論点分類・ontology から必ず注入するルール節 */
   seedRuleRefs?: string[];
 }): Promise<RetrievedSources> {
   const qaQueries = unique([

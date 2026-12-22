@@ -18,7 +18,6 @@
   → ScenarioFacts（主張された事実の構造化。カード属性は公式DBで上書き）
   → classifyIssues / RuleConcept（論点検出・原則・qaSeeds・ruleRefs）
   → 公式Q&A・総合ルール検索（シード強制注入）
-  → 決定的 validators（解けるものは LLM なし）
   → （orderRelevant のときだけ）verify_resolution_order
        ※開始イベントを動的選択。原則は当該 system のみ。後段へ短い Observation
   → 残余: scenarioVerifier（宣言・視点・precedentDiffs）+ generateAnswer
@@ -31,7 +30,6 @@
 |----|------|----|
 | Facts | 質問が主張する静的事実 | マナ帯、宣言時点パワー見積もり、入れ替え阻害 |
 | Issues / Concepts | 論点タグと不変条件 | `pending_abilities`, `resolution_order`, `replacement_effect` |
-| Validators | 純関数で可/不可 | 多色マナ支払い、入れ替え失敗 |
 | 処理順 Observation | 関係区間だけの誘発/解決キュー | `windowStart` + 短い `constraintsForAnswer` |
 | LLM 制約文 | 誤推論の禁止 | Observation 結果、宣言条件など |
 | Evidence Gate | 出典の正当性 | チャンク外の捏造を拒否 |
@@ -58,7 +56,7 @@
 
 - **時系列を1本の状態機械として持たない**ため、Observation が浅いと「誘発したか」と「解決時に行動できるか」をなお混同しうる
 - ターンプレイヤー / 非ターンプレイヤーの解決順（総合ルール 101.4 / 101.4a など）を、**決定的手順として実行してはいない**（LLM Observation）
-- 対策が「原則テキスト／狭い validator／スコープ付き Observation」に寄り、漏れが出ると同型ミスが再発する
+- 対策が「原則テキスト／スコープ付き Observation」に寄り、漏れが出ると同型ミスが再発する
 - 同時誘発・割り込み・置換の連鎖を、網羅的にではなく「よくある誤読」単位で塞いでいる
 
 #### 実害ログ（同じ根因）
@@ -72,7 +70,9 @@
 
 ### 対症療法の限界（重要）
 
-`seal_pending_resolve` のような決定的短絡で「バトルさせ／手札戻し」を分けても、それは **110.5a の一例の言い換え**に過ぎない。
+> 決定的 validator は、下の理由で2026-10-22に削除した（コミット `03b65c5`）。可否の判断はすべてLLMが行う。
+
+`seal_pending_resolve`（削除済み）のような決定的短絡で「バトルさせ／手札戻し」を分けても、それは **110.5a の一例の言い換え**に過ぎない。
 
 - デュエマの分岐は「バトルか手札か」では表せない（山札下・破壊・入れ替え・選択不能・置換・使用宣言など）
 - 個別パターンを validator で増やし続けるのは、実質ルールエンジンの手書きであり **スケールしない**
@@ -156,6 +156,5 @@ ScenarioFacts
 - 処理順 concept: `resolution_order`（原則全文は verifier system 側）
 - 処理順 Observation: `web/src/lib/llm/resolutionOrderVerifier.ts`
 - 起動ゲート: `web/src/lib/judge/resolutionOrder.ts`
-- 応急の封印×待機短絡（完全解ではない）: `web/src/lib/judge/validators/sealPendingResolve.ts`
 - 回帰: `web/scripts/smoke/smoke-pending-seal-battle.ts` / `web/scripts/smoke/smoke-resolution-order.ts`
 - 効果処理順の参照: 総合ルール 101.4 / 101.4a、誘発の独立性 110.5a、封印 116.2 / 116.2a

@@ -56,10 +56,9 @@ npx vercel --prod
   - SSE は約8秒ごとに keepalive（コメント行）。携帯回線の無通信切断を抑止。Vercel Hobby は関数上限約60秒
 - Q&A・総合ルール検索は裁定パイプライン内の `lib/official` / `lib/rules` 経由（公開 HTTP API は置かない）
 - キーワード辞書: `web/src/lib/rules/keywordDictionary.ts`（能力名→ルール節の決定的注入）
-- ルールオントロジー: `web/src/lib/rules/ontology/`（論点→ruleRefs / qaSeeds / validator）
+- ルールオントロジー: `web/src/lib/rules/ontology/`（論点→ruleRefs / qaSeeds / 原則とよくある誤推論）
 - 事実モデル: `web/src/lib/judge/facts/`（`ScenarioFacts`。カード属性は公式DBで上書き）
 - 論点分類: `web/src/lib/judge/issues/classifyIssues.ts`
-- 決定的validators: `web/src/lib/judge/validators/`（例: 多色マナ支払い）。`not_allowed` は `buildDeterministicAnswer` でLLM省略回答にする
 - LLM: モデル単位で選択（UI の縦ピッカー / `POST /api/judge` の `model`）
   - カタログ: `web/src/lib/llm/modelCatalog.ts`（推奨を上位表示）
   - いま選べる: `deepseek-v4-pro` / `deepseek-flash` / `gemini-3.6-flash` / `gemini-3.5-flash-lite`
@@ -84,7 +83,6 @@ npm test   # src/**/*.test.ts
 
 ```bash
 cd web
-npx tsx scripts/test-mana-payment-validator.ts
 npx tsx scripts/smoke/smoke-confirmed-cards.ts
 npx tsx scripts/smoke/smoke-mana-payment.ts
 npx tsx scripts/smoke/smoke-daishugo-mana.ts
