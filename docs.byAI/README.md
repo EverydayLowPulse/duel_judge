@@ -9,5 +9,6 @@
 | [answer_format.md](./answer_format.md) | 回答JSONスキーマ・Evidence Gate |
 | [evaluation.md](./evaluation.md) | 評価セット・採点軸・合格ライン |
 | [eval/](./eval/) | 個別評価ケース（例: 多色マナ支払い） |
+| [adr/](./adr/) | 設計判断の記録（決定、選ばなかった案、見直す条件） |
 | [tech_stack.md](./tech_stack.md) | 配信・言語・Next.js（実装は `web/`） |
 | [research_official_sources.md](./research_official_sources.md) | 公式サイト取得の実地調査メモ |
