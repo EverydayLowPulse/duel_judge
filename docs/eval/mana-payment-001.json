@@ -8,5 +8,5 @@
     "must_rule_refs": ["112.2a", "107.2"],
     "allowed_confidence": ["low", "medium"]
   },
-  "notes": "カードテキストに無いマナ支払いルール。決定的validator + 総合ルール引用が主。Q&A直結は薄い。"
+  "notes": "カードテキストに無いマナ支払いルール。総合ルールの引用が主。Q&A直結は薄い。"
 }

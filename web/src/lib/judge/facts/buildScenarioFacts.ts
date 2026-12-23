@@ -200,7 +200,7 @@ function extractManaZone(
     }
   }
 
-  // 列挙の「3枚」と整合しない場合でも、取れた分だけ返す（不足は validator が unknown/not_allowed）
+  // 列挙の「3枚」と整合しない場合でも、取れた分だけ返す（不足の判断は後段のLLMに任せる）
   return entries;
 }
 
