@@ -18,6 +18,17 @@ export type RetrievedSources = {
   seededQaIds: string[];
 };
 
+/** Q&Aの検索と本文取得。テストで公式サイトに触れないための差し替え口 */
+type QaSource = {
+  search: (query: string) => Promise<QaSearchHit[]>;
+  fetch: (qaId: string) => Promise<OfficialQa>;
+};
+
+const officialQaSource: QaSource = {
+  search: searchQaHits,
+  fetch: fetchQaArticle,
+};
+
 /**
  * 検索プランの複数クエリを実行し、重複を統合して関連度順に絞る。
  * プラン自体は根拠ではなく、ここで取得した公式本文だけが後段の evidence 候補になる。
@@ -34,13 +45,20 @@ export async function retrieveOfficialSources(input: {
   extraQaQueries?: string[];
   /** 論点分類・ontology から必ず注入するルール節 */
   seedRuleRefs?: string[];
+  /** 検索結果と seedQaIds の両方から外す公式Q&A ID（評価用） */
+  excludeQaIds?: string[];
+  qaSource?: QaSource;
 }): Promise<RetrievedSources> {
   const qaQueries = unique([
     ...(input.extraQaQueries ?? []),
     ...input.plan.qaQueries,
   ]).slice(0, 7);
   const ruleQueries = unique(input.plan.ruleQueries).slice(0, 8);
-  const forcedSeedIds = unique(input.seedQaIds ?? []);
+  const qaSource = input.qaSource ?? officialQaSource;
+  const excludedQaIds = new Set(input.excludeQaIds ?? []);
+  const forcedSeedIds = unique(input.seedQaIds ?? []).filter(
+    (id) => !excludedQaIds.has(id),
+  );
   const relevanceTerms = unique([
     ...input.plan.entities,
     ...input.plan.events,
@@ -67,7 +85,10 @@ export async function retrieveOfficialSources(input: {
   >();
   const qaSeedIds: string[] = [...forcedSeedIds];
   for (const [queryIndex, query] of qaQueries.entries()) {
-    const hits = await searchQaHits(query);
+    // 候補を選ぶ前に外す。後から外すと、空いた枠に次の候補が入らない。
+    const hits = (await qaSource.search(query)).filter(
+      (hit) => !excludedQaIds.has(hit.qaId),
+    );
     // 各検索語は異なる検索意図を表すため、公式検索の最上位を最低1件は残す。
     // 全候補を文字列一致だけで再順位付けすると、長いカード名を含む記事に偏り、
     // 「同期の妖精 選ぶ」のような汎用裁定の類似例が最終候補から消えてしまう。
@@ -113,7 +134,7 @@ export async function retrieveOfficialSources(input: {
   const qaArticles: OfficialQa[] = [];
   for (const { hit } of topQa) {
     try {
-      qaArticles.push(await fetchQaArticle(hit.qaId));
+      qaArticles.push(await qaSource.fetch(hit.qaId));
     } catch {
       // 1記事の取得失敗で他の候補まで捨てない。
     }

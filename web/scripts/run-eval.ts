@@ -5,12 +5,15 @@
  *   npx tsx scripts/run-eval.ts              # 一覧＋JSON検証のみ
  *   npx tsx scripts/run-eval.ts --full       # runJudge まで実行して自動採点
  *   npx tsx scripts/run-eval.ts --id=xxx     # 1件だけ（--full と併用可）
+ *   npx tsx scripts/run-eval.ts --full --hide-source
+ *                                            # 元の記事を見せずに解かせる（source_qa_ids がある問題だけ）
  *
  * 自動採点は補助。最終の正誤は docs/evaluation.md どおり人手。
  */
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { citedHiddenQaIds, withoutHiddenUrls } from "../src/lib/eval/hiddenSource";
 import { runJudge } from "../src/lib/judge/runJudge";
 import type { JudgeResponse } from "../src/lib/judge/types";
 
@@ -26,6 +29,8 @@ type EvalCase = {
     must_not_conclusion_contains?: string[];
     allowed_confidence: Array<"high" | "medium" | "low">;
   };
+  /** 元になった公式Q&Aと、ほぼ同じ質問の記事のID。--hide-source で外す */
+  source_qa_ids?: string[];
   notes?: string;
 };
 
@@ -59,7 +64,11 @@ async function loadCases(filterId?: string): Promise<EvalCase[]> {
   return cases;
 }
 
-function scoreAnswer(c: EvalCase, result: JudgeResponse): AutoScore {
+function scoreAnswer(
+  c: EvalCase,
+  result: JudgeResponse,
+  hiddenQaIds: string[],
+): AutoScore {
   const failures: string[] = [];
   if (result.kind !== "answer") {
     return {
@@ -81,7 +90,11 @@ function scoreAnswer(c: EvalCase, result: JudgeResponse): AutoScore {
     .map((e) => e.quote)
     .join("\n")}`;
 
-  for (const url of c.gold.must_cite_urls) {
+  for (const id of citedHiddenQaIds(urls, hiddenQaIds)) {
+    failures.push(`見せていない記事を引用: qa/${id}`);
+  }
+
+  for (const url of withoutHiddenUrls(c.gold.must_cite_urls, hiddenQaIds)) {
     if (!urls.some((u) => u.includes(url) || url.includes(u))) {
       // qa id だけでも拾う
       const qaId = url.match(/\/qa\/(\d+)/)?.[1];
@@ -146,12 +159,22 @@ function includesPhrase(haystack: string, needle: string): boolean {
 async function main() {
   const args = process.argv.slice(2);
   const full = args.includes("--full");
+  const hideSource = args.includes("--hide-source");
   const idArg = args.find((a) => a.startsWith("--id="));
   const filterId = idArg?.slice("--id=".length);
 
-  const cases = await loadCases(filterId);
+  const loaded = await loadCases(filterId);
+  const cases = hideSource
+    ? loaded.filter((c) => (c.source_qa_ids ?? []).length > 0)
+    : loaded;
   if (cases.length === 0) {
-    console.error(filterId ? `no case id=${filterId}` : "no eval cases");
+    console.error(
+      loaded.length > 0
+        ? "source_qa_ids のある問題がない"
+        : filterId
+          ? `no case id=${filterId}`
+          : "no eval cases",
+    );
     process.exit(1);
   }
 
@@ -168,20 +191,29 @@ async function main() {
   }
 
   // PowerShell Tee-Object は UTF-16 になりがちなので、ランナー側でも UTF-8 ログを残す
-  const logPath = path.join(ROOT, "temp", "eval-full-run.txt");
+  // 2つの条件の点数を混ぜないよう、ログも分ける
+  const logPath = path.join(
+    ROOT,
+    "temp",
+    hideSource ? "eval-full-run-hidden.txt" : "eval-full-run.txt",
+  );
   const logLines: string[] = [];
   const log = (line: string) => {
     console.log(line);
     logLines.push(line);
   };
 
-  log("\n--full: runJudge …");
+  log(`\n--full: runJudge …（元の記事: ${hideSource ? "見せない" : "見せる"}）`);
   const scores: AutoScore[] = [];
   for (const c of cases) {
     process.stdout.write(`→ ${c.id} … `);
     try {
-      const result = await runJudge({ question: c.question });
-      const score = scoreAnswer(c, result);
+      const hiddenQaIds = hideSource ? (c.source_qa_ids ?? []) : [];
+      const result = await runJudge(
+        { question: c.question },
+        { excludeQaIds: hiddenQaIds },
+      );
+      const score = scoreAnswer(c, result, hiddenQaIds);
       scores.push(score);
       const status = score.ok ? "PASS" : `FAIL (${score.failures.join("; ")})`;
       console.log(status);

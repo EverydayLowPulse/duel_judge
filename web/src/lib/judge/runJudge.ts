@@ -363,6 +363,7 @@ async function runJudgePipeline(
     seedQaIds: unique([...issues.seedQaIds, ...concepts.qaSeeds]),
     extraQaQueries: issues.qaQueries,
     seedRuleRefs: unique([...issues.ruleRefs, ...concepts.ruleRefs]),
+    excludeQaIds: options?.excludeQaIds,
   });
 
   const chunks: EvidenceChunk[] = [];

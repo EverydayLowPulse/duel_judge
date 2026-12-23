@@ -10,5 +10,6 @@
     "must_not_conclusion_contains": ["可能です", "影響しません"],
     "allowed_confidence": ["high", "medium"]
   },
+  "source_qa_ids": ["45555"],
   "notes": "OR選択でタマシード逃げは不可（qa/45555）。結論だけ可能で根拠が『クリーチャーのみ』なのも不可。"
 }
