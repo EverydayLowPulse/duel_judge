@@ -1,6 +1,6 @@
 import type { OfficialCard } from "../../official/types";
 
-/** 事実の出所。LLM推測は inferred。validator は official_card / user のみ信頼する。 */
+/** 事実の出所。LLM推測は inferred。official_card / user は確認済みの事実として扱う。 */
 export type FactSource = "user" | "official_card" | "inferred";
 
 export type Zone =

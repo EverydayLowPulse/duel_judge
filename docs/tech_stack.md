@@ -9,7 +9,7 @@
 | 配信 | **PWA（Web）** | ストア審査料・審査待ちを避ける。裁定AIにネイティブ必須機能はない |
 | 言語 | **TypeScript** | 慣れている。UIとAPIを同一言語にできる。ボトルネックはLLM待ちなので言語差は効きにくい |
 | 枠組み | **Next.js（App Router）** | TSフルスタック向き。API Route / Server Actions で取得・Gate・LLM呼び出しをサーバ側に置ける |
-| アプリ配置 | **`web/`** | ルートは `docs.byAI/` 等のため、実装は `web/` 配下 |
+| アプリ配置 | **`web/`** | ルートは `docs/` 等のため、実装は `web/` 配下 |
 | 重い処理の場所 | **サーバ側** | カード取得、ルール/Q&A検索、Evidence Gate、LLM呼び出し |
 | クライアント | 表示・カード確定UI・PWA壳 | チャットUI程度 |
 
@@ -40,7 +40,7 @@ npx vercel --prod
 
 ---
 
-- 本番チャット: `http://localhost:3000/`（状況入力 → カード確定ポップアップ → answer表示。フローは `docs.byAI/project.md`）
+- 本番チャット: `http://localhost:3000/`（状況入力 → カード確定ポップアップ → answer表示。フローは `docs/project.md`）
 - カード名解決: `GET /api/cards?q=レッドゾーン`（確定は `POST` で `cardId`）
 - カード候補サジェスト（全件ミラーのローカル検索。公式へは行かない）
   - 入力中: `GET /api/cards/suggest?q=れっどぞ` → `{ available, total, cards }`（略称辞書の候補が先頭）
@@ -56,10 +56,9 @@ npx vercel --prod
   - SSE は約8秒ごとに keepalive（コメント行）。携帯回線の無通信切断を抑止。Vercel Hobby は関数上限約60秒
 - Q&A・総合ルール検索は裁定パイプライン内の `lib/official` / `lib/rules` 経由（公開 HTTP API は置かない）
 - キーワード辞書: `web/src/lib/rules/keywordDictionary.ts`（能力名→ルール節の決定的注入）
-- ルールオントロジー: `web/src/lib/rules/ontology/`（論点→ruleRefs / qaSeeds / validator）
+- ルールオントロジー: `web/src/lib/rules/ontology/`（論点→ruleRefs / qaSeeds / 原則とよくある誤推論）
 - 事実モデル: `web/src/lib/judge/facts/`（`ScenarioFacts`。カード属性は公式DBで上書き）
 - 論点分類: `web/src/lib/judge/issues/classifyIssues.ts`
-- 決定的validators: `web/src/lib/judge/validators/`（例: 多色マナ支払い）。`not_allowed` は `buildDeterministicAnswer` でLLM省略回答にする
 - LLM: モデル単位で選択（UI の縦ピッカー / `POST /api/judge` の `model`）
   - カタログ: `web/src/lib/llm/modelCatalog.ts`（推奨を上位表示）
   - いま選べる: `deepseek-v4-pro` / `deepseek-flash` / `gemini-3.6-flash` / `gemini-3.5-flash-lite`
@@ -84,7 +83,6 @@ npm test   # src/**/*.test.ts
 
 ```bash
 cd web
-npx tsx scripts/test-mana-payment-validator.ts
 npx tsx scripts/smoke/smoke-confirmed-cards.ts
 npx tsx scripts/smoke/smoke-mana-payment.ts
 npx tsx scripts/smoke/smoke-daishugo-mana.ts
@@ -103,7 +101,7 @@ npx tsx scripts/smoke/smoke-resolution-order.ts
 
 ## データ（既存方針）
 
-`docs.byAI/project.md` の RAG 方針に従う。
+`docs/project.md` の RAG 方針に従う。
 
 - ルール・Q&A: ローカルミラー（リポジトリルートの `data/`）
 - **総合ルール索引**: ビルド時に `web/data/rules/bundled-index.json` を生成して同梱（実行時 PDF 抽出を避ける）。ルール改訂時は `npm run build:rules` または再デプロイ
@@ -117,6 +115,6 @@ npx tsx scripts/smoke/smoke-resolution-order.ts
 
 ## 参照
 
-- 全体方針: `docs.byAI/project.md`
-- 回答型: `docs.byAI/answer_format.md`
-- 評価: `docs.byAI/evaluation.md`
+- 全体方針: `docs/project.md`
+- 回答型: `docs/answer_format.md`
+- 評価: `docs/evaluation.md`
