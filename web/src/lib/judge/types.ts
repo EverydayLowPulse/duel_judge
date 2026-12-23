@@ -27,6 +27,8 @@ export type JudgeRequest = {
 /** runJudge の実行オプション（HTTP JSON には載せない） */
 export type RunJudgeOptions = {
   onProgress?: JudgeProgressHandler;
+  /** 評価用。根拠として渡さない公式Q&A ID */
+  excludeQaIds?: string[];
 };
 
 /** 推論過程パネル用（SSE progress と同型。最終応答にも残す） */

@@ -10,5 +10,6 @@
     "must_not_conclusion_contains": ["可能です", "可能。"],
     "allowed_confidence": ["high", "medium"]
   },
+  "source_qa_ids": ["42363"],
   "notes": "同一クリーチャー回帰。『Fにとって初攻撃』は誤り。カリスマの破壊→マナを入れ替え阻害にしないこと。"
 }

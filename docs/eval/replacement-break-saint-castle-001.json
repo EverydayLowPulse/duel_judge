@@ -10,5 +10,6 @@
     "must_not_conclusion_contains": ["手札には戻りません", "手札に戻りません", "墓地に置かれ"],
     "allowed_confidence": ["high", "medium"]
   },
+  "source_qa_ids": ["48504"],
   "notes": "『通常ブレイク』と混ぜると墓地に寄る。置換ブレイク適用時の行き先を問う。"
 }
