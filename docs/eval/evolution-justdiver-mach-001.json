@@ -12,5 +12,6 @@
     "must_conclusion_contains": ["常在"],
     "allowed_confidence": ["high", "medium"]
   },
+  "source_qa_ids": ["46491", "46492"],
   "notes": "キーワード一括扱い禁止。Evidence Gate の言い換え落ちにも注意。"
 }

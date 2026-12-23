@@ -10,5 +10,6 @@
     "must_not_conclusion_contains": ["吸われない", "自分だけ選べ"],
     "allowed_confidence": ["high", "medium"]
   },
+  "source_qa_ids": ["43917"],
   "notes": "視点誤読回帰。『自分のカードだから回避』は禁止推論。"
 }

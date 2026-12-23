@@ -2,6 +2,8 @@
 
 Phase 1 向けの**固定問題集**。最近つまずいた裁定を中心に、正答の要約と必須出典を先に決めておく。
 
+ここにある問題は、すべて**開発用**（既知の誤答の再発防止）。正解の一部が実装に書き込まれているため、初めて見る質問への正答率は測れない。ホールドアウトはリポジトリに置かない（[ADR 0001](../adr/0001-separate-holdout-evaluation.md)）。
+
 採点ルールの正本は [`../evaluation.md`](../evaluation.md)。
 
 ## いま入っているケース
@@ -24,6 +26,10 @@ Phase 1 向けの**固定問題集**。最近つまずいた裁定を中心に�
 - `must_conclusion_contains`: 結論（または根拠文）に含めたい語
 - `must_not_conclusion_contains`: 結論にあってはいけない語
 
+公式Q&Aを元にした問題には、次も書く。
+
+- `source_qa_ids`: 元の記事と、ほぼ同じ質問の記事のID。`--hide-source` のときに外す。参考になる程度の類似記事は入れない
+
 ## 実行
 
 ```bash
@@ -31,7 +37,12 @@ cd web
 npx tsx scripts/run-eval.ts              # 一覧のみ
 npx tsx scripts/run-eval.ts --full       # 全件 runJudge（APIキー必要・時間かかる）
 npx tsx scripts/run-eval.ts --full --id=replacement-break-saint-castle-001
+npx tsx scripts/run-eval.ts --full --hide-source   # 元の記事を見せずに解かせる
 ```
+
+`--hide-source` は `source_qa_ids` のある問題だけを実行し、その記事を検索結果と `qaSeeds` の両方から外す。外した記事は必須出典から除き、引用していれば不合格にする。ログは `temp/eval-full-run-hidden.txt` に分かれる。
+
+外れるのは記事だけで、プロンプトや `concepts.ts` に書かれた原則は残る。今の開発用の問題では、`--hide-source` で正解しても、推論できた証拠にはならない。
 
 `--full` の自動採点は**補助**。最終の正誤は人手（結論一致・捏造なし）。
 
