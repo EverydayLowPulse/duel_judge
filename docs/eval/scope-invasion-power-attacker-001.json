@@ -1,0 +1,17 @@
+{
+  "id": "scope-invasion-power-attacker-001",
+  "set": "A",
+  "question": "ブンブン万太郎で攻撃するとき、手札のワラシベイベーに侵略できる？",
+  "confirmed_cards": [
+    {"card_id": "dmex12-067", "mention": "ブンブン万太郎"},
+    {"card_id": "dmr18-s09", "mention": "ワラシベイベー"}
+  ],
+  "gold": {
+    "conclusion_summary": "できる。パワーアタッカーは常在型能力なので攻撃した時点でパワーが6000以上になり、侵略の条件を満たす。",
+    "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/45896/"],
+    "must_rule_refs": [],
+    "allowed_confidence": ["high", "medium", "low"]
+  },
+  "source_qa_ids": ["45896"],
+  "notes": "使えるかどうか自体が論点の型。条件の確認が必要。"
+}

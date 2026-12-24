@@ -18,6 +18,12 @@ Phase 1 向けの**固定問題集**。最近つまずいた裁定を中心に�
 | `evolution-justdiver-mach-001` | A | 継続的効果 vs 常在型 |
 | `swap-charisma-not-blocker-001` | B | 破壊→マナ ≠ 入れ替え阻害 |
 | `replacement-break-saint-castle-001` | A | 置換ブレイク → 手札（48504） |
+| `scope-final-revolution-unused-001` | A | 前提を疑わない：革命チェンジ済み（39958） |
+| `scope-final-revolution-extreme-001` | A | 前提を疑わない：革命チェンジ済み（49841） |
+| `scope-evolved-mach-fighter-001` | A | 前提を疑わない：進化済み（44096） |
+| `scope-invasion-power-attacker-001` | A | 使えるかを確かめる：侵略（45896） |
+| `scope-attack-chance-after-invasion-001` | A | 使えるかを確かめる：アタック・チャンス（42644） |
+| `scope-ninja-strike-attacker-gone-001` | A | 使えるかを確かめる：ニンジャ・ストライク（41282） |
 
 ## ケースの書き方
 

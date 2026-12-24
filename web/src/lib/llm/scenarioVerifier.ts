@@ -8,6 +8,10 @@ import { generateJson } from "./generateJson";
 import { scenarioVerificationModelSchema } from "./schemas";
 
 export type ScenarioVerification = {
+  /** 質問が聞いていること。条件を確かめるのはこの範囲だけ */
+  askedIssue: string;
+  /** 質問に、起きたこととして書かれた出来事。成立したものとして扱う */
+  givenEvents: string[];
   verdict: "allowed" | "not_allowed" | "unknown";
   summary: string;
   declarationChecks: Array<{
@@ -46,6 +50,8 @@ export type ScenarioVerification = {
 const schema = {
   type: "object",
   properties: {
+    askedIssue: { type: "string" },
+    givenEvents: { type: "array", items: { type: "string" } },
     verdict: {
       type: "string",
       enum: ["allowed", "not_allowed", "unknown"],
@@ -133,6 +139,8 @@ const schema = {
     constraintsForAnswer: { type: "array", items: { type: "string" } },
   },
   required: [
+    "askedIssue",
+    "givenEvents",
     "verdict",
     "summary",
     "declarationChecks",
@@ -146,9 +154,15 @@ const schema = {
 const SYSTEM = `あなたはデュエル・マスターズ裁定の前提条件検証器です。
 回答文を作るのではなく、能力の「使用宣言」と「解決」を時系列で分離して検証してください。
 
+最初に、確かめる範囲を決める:
+- askedIssue に、質問が聞いていることを1文で書く。
+- givenEvents に、質問に「起きたこと」として書かれた出来事を書く（例: 「〜を出した」「〜に進化した」「〜したとき」）。
+- givenEvents は成立したものとして扱う。成立に必要な条件（文明・種族・コスト・進化しているか、入れ替えが成功するか等）は満たされていたとみなし、確かめない。満たさないように見えても指摘しない。
+- 条件を確かめるのは askedIssue に答えるために必要なものだけ。verdict も askedIssue への答えとして決める。
+
 必須手順:
-1. 攻撃開始時など、能力を使用宣言する瞬間のアクティブなクリーチャーを確定する。
-2. 宣言する各能力について、能力元カードの公式テキストから文明・種族・コスト・パワー等の条件を抜き出す。
+1. askedIssue が能力を使えるかどうかを聞いている場合だけ、その能力を使用宣言する瞬間のアクティブなクリーチャーを確定する。聞かれていない能力の declarationChecks は作らない。
+2. 聞かれている能力について、能力元カードの公式テキストから文明・種族・コスト・パワー等の条件を抜き出す。
 3. その条件を、宣言時点のアクティブなクリーチャーの公式属性と比較する。
 4. 宣言時点で条件を満たさない能力は、その後の侵略・進化・パンプ等で条件を満たしても遡って宣言できない。
 5. 宣言できたか（誘発・使用宣言）と、宣言後に解決できるかを混同しない。
@@ -163,9 +177,6 @@ const SYSTEM = `あなたはデュエル・マスターズ裁定の前提条件�
    - 結論だけ似ていても、宣言時点の条件が違うなら transferable=no
 8. transferable=no のQ&Aを、本件を「可能」とするための主根拠にしてはならない。
 9. カード候補が曖昧で結論が変わりうる場合は unknown にする。
-9b. 質問が「使用宣言の条件（攻撃時能力・侵略の種族条件など）」を問っていない場合:
-   - declarationChecks は空配列にしてよい
-   - 召喚時の置換（出る時かわりにマナへ等）や支払い可否だけなら、宣言条件 unknown を理由に verdict=unknown にしない
 10. 宣言時点のパワー計算:
    - 印刷パワーだけで決め打ちしない
    - 攻撃開始前から有効な修正（出す時のこのターン＋N、常在型など）は含める

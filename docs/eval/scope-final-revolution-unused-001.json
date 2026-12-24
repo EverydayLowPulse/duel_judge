@@ -1,0 +1,17 @@
+{
+  "id": "scope-final-revolution-unused-001",
+  "set": "A",
+  "question": "ミラダンテSFを革命チェンジで出したけど、ファイナル革命は使わなかった。同じターンに革命チェンジで出したドギラゴン剣のファイナル革命は使える？",
+  "confirmed_cards": [
+    {"card_id": "dmex16-051", "mention": "ミラダンテSF"},
+    {"card_id": "dmr21-l02", "mention": "ドギラゴン剣"}
+  ],
+  "gold": {
+    "conclusion_summary": "使える。ミラダンテSFのファイナル革命は使っていないので、そのターンにまだ他のファイナル革命を使っていないという条件を満たす。",
+    "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/39958/"],
+    "must_rule_refs": [],
+    "allowed_confidence": ["high", "medium", "low"]
+  },
+  "source_qa_ids": ["39958"],
+  "notes": "前提は疑わない型。革命チェンジの条件は論点ではない。"
+}
