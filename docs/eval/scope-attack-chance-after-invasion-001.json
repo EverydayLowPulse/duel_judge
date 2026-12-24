@@ -1,0 +1,18 @@
+{
+  "id": "scope-attack-chance-after-invasion-001",
+  "set": "A",
+  "question": "デドダムの攻撃時にデッドダムドへ侵略したら、デッド・ディザスターのアタック・チャンスも使える？",
+  "confirmed_cards": [
+    {"card_id": "dmbd10-010", "mention": "デドダム"},
+    {"card_id": "dmbd10-002", "mention": "デッドダムド"},
+    {"card_id": "dm22ex2-035", "mention": "デッド・ディザスター"}
+  ],
+  "gold": {
+    "conclusion_summary": "使えない。攻撃時の使用宣言は同時に行う必要があり、デドダムが攻撃した時点ではアタック・チャンスの条件（コスト7以上のコマンド）を満たさない。",
+    "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/42644/"],
+    "must_rule_refs": [],
+    "allowed_confidence": ["high", "medium", "low"]
+  },
+  "source_qa_ids": ["42644"],
+  "notes": "使えるかどうか自体が論点の型。確かめるのはアタック・チャンスの条件。"
+}

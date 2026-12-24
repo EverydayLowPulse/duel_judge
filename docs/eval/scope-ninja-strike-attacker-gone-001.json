@@ -1,0 +1,17 @@
+{
+  "id": "scope-ninja-strike-attacker-gone-001",
+  "set": "A",
+  "question": "相手のウラミ入道が攻撃時の能力で自分自身を破壊した。ハヤブサマルのニンジャ・ストライクは使える？",
+  "confirmed_cards": [
+    {"card_id": "dmex14-015", "mention": "ウラミ入道"},
+    {"card_id": "dm29-037", "mention": "ハヤブサマル"}
+  ],
+  "gold": {
+    "conclusion_summary": "使えない。使用宣言の前に攻撃クリーチャーがバトルゾーンを離れたので、ニンジャ・ストライクの使用宣言ができない。",
+    "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/41282/"],
+    "must_rule_refs": [],
+    "allowed_confidence": ["high", "medium", "low"]
+  },
+  "source_qa_ids": ["41282"],
+  "notes": "使えるかどうか自体が論点の型。"
+}

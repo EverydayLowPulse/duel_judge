@@ -1,0 +1,16 @@
+{
+  "id": "scope-evolved-mach-fighter-001",
+  "set": "A",
+  "question": "前のターンからデッドアックスを付けてるクリーチャーを進化させた。このターン、アンタップしてる相手クリーチャーを殴れる？",
+  "confirmed_cards": [
+    {"card_id": "dm23ex2-014", "mention": "デッドアックス"}
+  ],
+  "gold": {
+    "conclusion_summary": "殴れる。進化したクリーチャーはこのターンに出たクリーチャーとして扱うので、マッハファイターでアンタップしているクリーチャーを攻撃できる。",
+    "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/44096/"],
+    "must_rule_refs": [],
+    "allowed_confidence": ["high", "medium", "low"]
+  },
+  "source_qa_ids": ["44096"],
+  "notes": "前提は疑わない型。何に進化したか、進化条件を満たすかは論点ではない。"
+}

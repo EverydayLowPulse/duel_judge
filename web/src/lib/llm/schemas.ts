@@ -43,6 +43,8 @@ export const searchPlanModelSchema = z.object({
 });
 
 export const scenarioVerificationModelSchema = z.object({
+  askedIssue: z.string().default(""),
+  givenEvents: z.array(z.string()).default([]),
   verdict: z.enum(["allowed", "not_allowed", "unknown"]),
   summary: z.string().default(""),
   declarationChecks: z
