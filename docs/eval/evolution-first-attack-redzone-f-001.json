@@ -2,6 +2,12 @@
   "id": "evolution-first-attack-redzone-f-001",
   "set": "A",
   "question": "ダーバンデ攻撃時にカリスマゾーンに侵略しつつダーバンデ効果でメカくしの術唱えてアンタップ、そのうえで2度目の攻撃でレッドゾーンFに侵略したとして、攻撃の終わりにFの効果でアンタップは可能か",
+  "confirmed_cards": [
+    {"card_id": "dm25ex3-rp3S07", "mention": "ダーバンデ"},
+    {"card_id": "dm26ex2-SPR004", "mention": "カリスマゾーン"},
+    {"card_id": "dm23sd2-007", "mention": "メカくしの術"},
+    {"card_id": "dm22ex1-011", "mention": "レッドゾーンF"}
+  ],
   "gold": {
     "conclusion_summary": "不可能。進化／侵略後も同一クリーチャー。既に攻撃済みなら『各ターン最初の攻撃』ではない。",
     "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/42363/"],

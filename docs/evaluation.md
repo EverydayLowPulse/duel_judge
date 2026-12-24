@@ -25,6 +25,7 @@ MVPのモデル選定は **Aを主、Bを副** とする。Bは `confidence: low
   "id": "eval-001",
   "set": "A",
   "question": "（ユーザー質問文）",
+  "confirmed_cards": [{ "card_id": "（公式カードID）", "mention": "（質問文での表記）" }],
   "gold": {
     "conclusion_summary": "結論の要約（人手で1〜2文）",
     "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/..."],

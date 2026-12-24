@@ -2,6 +2,9 @@
   "id": "swap-charisma-not-blocker-001",
   "set": "B",
   "question": "SSS級侵略カリスマゾーンがいるとき、破壊時かわりにマナに置く効果のせいで侵略や入れ替えは失敗しますか？",
+  "confirmed_cards": [
+    {"card_id": "dm26ex2-SPR004", "mention": "カリスマゾーン"}
+  ],
   "gold": {
     "conclusion_summary": "侵略は入れ替えではない。カリスマの『破壊される時かわりにマナ』は入れ替え阻害ではない。侵略自体は原則可能（他条件次第）。",
     "must_cite_urls": [],

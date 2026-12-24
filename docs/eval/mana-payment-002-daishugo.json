@@ -2,6 +2,10 @@
   "id": "mana-payment-002-daishugo",
   "set": "B",
   "question": "マナに大集合、5000vt,5000vtの3枚が存在するとき、大集合の召喚は可能か",
+  "confirmed_cards": [
+    {"card_id": "dm25rp4-050", "mention": "大集合"},
+    {"card_id": "dm23ex1-003", "mention": "5000vt"}
+  ],
   "gold": {
     "conclusion_summary": "可能。マナに光・水・自然があれば無色2で召喚できる（カード能力）。存在判定では多色1枚が複数文明を同時に満たせる。",
     "must_cite_urls": [],
