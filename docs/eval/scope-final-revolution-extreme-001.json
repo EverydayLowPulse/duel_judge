@@ -1,0 +1,17 @@
+{
+  "id": "scope-final-revolution-extreme-001",
+  "set": "A",
+  "question": "ドギラゴン逆の極限ファイナル革命を使ったターンに、革命チェンジでミラダンテ槍を出した。槍のファイナル革命は使える？",
+  "confirmed_cards": [
+    {"card_id": "dm26rp2-DM001", "mention": "ドギラゴン逆"},
+    {"card_id": "dm26rp2-S007", "mention": "ミラダンテ槍"}
+  ],
+  "gold": {
+    "conclusion_summary": "使えない。極限ファイナル革命を使ったターンも、ファイナル革命を使った扱いになる。",
+    "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/49841/"],
+    "must_rule_refs": [],
+    "allowed_confidence": ["high", "medium", "low"]
+  },
+  "source_qa_ids": ["49841"],
+  "notes": "前提は疑わない型。革命チェンジの条件は論点ではない。"
+}
