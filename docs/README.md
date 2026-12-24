@@ -4,6 +4,7 @@
 
 | ファイル | 内容 |
 |----------|------|
+| [handoff.md](./handoff.md) | 別リポジトリで作り直すための引き継ぎ（理由・失敗・持っていくもの） |
 | [project.md](./project.md) | 全体方針・処理フロー・データ方針・フェーズ |
 | [research/inference_approaches.md](./research/inference_approaches.md) | 研究メモ / ADR（論点駆動の現状と、未採用のステップ駆動実験） |
 | [answer_format.md](./answer_format.md) | 回答JSONスキーマ・Evidence Gate |
