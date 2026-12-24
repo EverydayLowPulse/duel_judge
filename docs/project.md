@@ -280,7 +280,7 @@ web/data/cards/bundled-cards.json  # data/cards を固めたデプロイ同梱�
 
 新しい汎用論点を足すときは、カード個別の if ではなく次の順で束を増やす。
 
-1. `IssueKind` と検出条件を `classifyIssues`（または専用 matcher）に追加する
+1. `IssueKind` と検出条件を `classifyIssues`（または専用 matcher）に追加する。出来事（進化したなど）が起きたかは質問文で判定し、カード文に能力名があるだけでは起きたとみなさない
 2. `concepts.ts` に `RuleConcept`（`ruleRefs` / `qaSeeds` / `invariants` / `commonFallacies`）を登録する
 3. 評価ケースを `docs/eval/` に1件以上置き、単位テストまたは `scripts/smoke/smoke-*.ts` で回帰する
 

@@ -55,3 +55,37 @@ describe("classifyIssues: マナ支払いの論点", () => {
     assert.ok(!kinds(q).includes("mana_payment"));
   });
 });
+
+describe("classifyIssues: 進化と同一クリーチャー扱いの論点", () => {
+  const withCard = (question: string, cardText: string) =>
+    classifyIssues({
+      question,
+      facts: facts(question),
+      cardTexts: [cardText],
+    }).matches.map((m) => m.kind);
+
+  it("進化に触れない質問では、カードが引き継ぎに関わる能力を持っていても論点を立てない", () => {
+    const q = "マナに光と水のカードが1枚ずつあるとき、光水の多色クリーチャーは召喚できますか";
+    assert.deepEqual(withCard(q, "ジャストダイバー W・ブレイカー"), ["mana_payment"]);
+    assert.deepEqual(withCard(q, "マッハファイター W・ブレイカー"), ["mana_payment"]);
+  });
+
+  it("能力名を聞いているだけで進化に触れない質問では論点を立てない", () => {
+    const q = "ジャストダイバーを持つクリーチャーは相手の呪文で選ばれますか";
+    assert.ok(!kinds(q).includes("evolution_effect_carry"));
+  });
+
+  it("進化した後のことを聞く質問では、カードの能力も手がかりにして論点を立てる", () => {
+    const q = "このクリーチャーを進化させたら、相手の呪文で選ばれますか";
+    assert.ok(withCard(q, "ジャストダイバー").includes("evolution_effect_carry"));
+  });
+
+  it("「侵略」「重ねる」と書かれた質問も進化として扱う", () => {
+    for (const q of [
+      "ジャストダイバーを持つクリーチャーに侵略したら選ばれますか",
+      "ジャストダイバーを持つクリーチャーに重ねたら選ばれますか",
+    ]) {
+      assert.ok(kinds(q).includes("evolution_effect_carry"), q);
+    }
+  });
+});
