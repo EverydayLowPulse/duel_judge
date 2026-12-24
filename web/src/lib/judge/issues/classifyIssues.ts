@@ -304,15 +304,12 @@ function shouldCheckEvolutionEffectCarry(input: {
   const hay = normalize(
     [input.question, ...(input.cardTexts ?? [])].join("\n"),
   );
-  // 侵略は進化の重ね置き。質問に「進化」が無くても同一クリーチャー論点が要る。
-  // 注意: カード文の「NEO進化」だけでは発火しない（マナ支払い質問などに誤爆する）。
+  // 進化が起きたかは質問文だけで決める。カード文の能力名は、起きた証拠にならない。
+  // 侵略は進化の重ね置きなので、質問に「進化」が無くても同じ論点になる。
   const hasStack =
     q.includes(normalize("進化")) ||
-    q.includes(normalize("進化先")) ||
-    q.includes(normalize("進化元")) ||
     q.includes(normalize("侵略")) ||
-    q.includes(normalize("ジャストダイバー")) ||
-    hay.includes(normalize("ジャストダイバー"));
+    q.includes(normalize("重ね"));
   if (!hasStack) return false;
 
   // 「効果」単体は置換効果・メタ効果などと衝突するので使わない。
