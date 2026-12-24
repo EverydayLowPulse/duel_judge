@@ -12,8 +12,6 @@
     "conclusion_summary": "不可能。進化／侵略後も同一クリーチャー。既に攻撃済みなら『各ターン最初の攻撃』ではない。",
     "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/42363/"],
     "must_rule_refs": ["801.2"],
-    "must_conclusion_contains": ["できません"],
-    "must_not_conclusion_contains": ["可能です", "可能。"],
     "allowed_confidence": ["high", "medium"]
   },
   "source_qa_ids": ["42363"],

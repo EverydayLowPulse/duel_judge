@@ -14,7 +14,8 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { confirmedCardsOf } from "../src/lib/eval/confirmedCards";
-import { citedHiddenQaIds, withoutHiddenUrls } from "../src/lib/eval/hiddenSource";
+import { judgeConclusion } from "../src/lib/eval/judgeConclusion";
+import { scoreAnswer, type EvalGold } from "../src/lib/eval/scoreAnswer";
 import { runJudge } from "../src/lib/judge/runJudge";
 import type { JudgeResponse } from "../src/lib/judge/types";
 
@@ -24,14 +25,7 @@ type EvalCase = {
   question: string;
   /** 本番の画面でユーザーが選ぶカード。なければ [] */
   confirmed_cards: Array<{ card_id: string; mention: string }>;
-  gold: {
-    conclusion_summary: string;
-    must_cite_urls: string[];
-    must_rule_refs: string[];
-    must_conclusion_contains?: string[];
-    must_not_conclusion_contains?: string[];
-    allowed_confidence: Array<"high" | "medium" | "low">;
-  };
+  gold: EvalGold;
   /** 元になった公式Q&Aと、ほぼ同じ質問の記事のID。--hide-source で外す */
   source_qa_ids?: string[];
   notes?: string;
@@ -40,6 +34,7 @@ type EvalCase = {
 type AutoScore = {
   id: string;
   ok: boolean;
+  conclusionOk: boolean;
   kind: string;
   failures: string[];
   conclusionPreview?: string;
@@ -68,96 +63,38 @@ async function loadCases(filterId?: string): Promise<EvalCase[]> {
   return cases;
 }
 
-function scoreAnswer(
+async function scoreCase(
   c: EvalCase,
   result: JudgeResponse,
   hiddenQaIds: string[],
-): AutoScore {
-  const failures: string[] = [];
+): Promise<AutoScore> {
   if (result.kind !== "answer") {
     return {
       id: c.id,
       ok: false,
+      conclusionOk: false,
       kind: result.kind,
       failures: [`kind=${result.kind}（answer 期待）`],
       llm: result.kind === "withhold" ? result.debug?.llm : undefined,
     };
   }
-
-  const a = result.answer;
-  const conclusion = a.conclusion ?? "";
-  const urls = (a.evidence ?? []).map((e) => e.url);
-  const ruleRefs = (a.evidence ?? [])
-    .map((e) => e.rule_ref)
-    .filter(Boolean) as string[];
-  const blob = `${conclusion}\n${a.reasoning ?? ""}\n${(a.evidence ?? [])
-    .map((e) => e.quote)
-    .join("\n")}`;
-
-  for (const id of citedHiddenQaIds(urls, hiddenQaIds)) {
-    failures.push(`見せていない記事を引用: qa/${id}`);
-  }
-
-  for (const url of withoutHiddenUrls(c.gold.must_cite_urls, hiddenQaIds)) {
-    if (!urls.some((u) => u.includes(url) || url.includes(u))) {
-      // qa id だけでも拾う
-      const qaId = url.match(/\/qa\/(\d+)/)?.[1];
-      const hit =
-        qaId &&
-        (urls.some((u) => u.includes(qaId)) || blob.includes(qaId));
-      if (!hit) failures.push(`must_cite_urls 不足: ${url}`);
-    }
-  }
-
-  for (const ref of c.gold.must_rule_refs) {
-    if (
-      !ruleRefs.includes(ref) &&
-      !blob.includes(ref) &&
-      !(a.evidence ?? []).some((e) => e.quote?.includes(ref))
-    ) {
-      failures.push(`must_rule_refs 不足: ${ref}`);
-    }
-  }
-
-  if (
-    c.gold.allowed_confidence.length > 0 &&
-    !c.gold.allowed_confidence.includes(a.confidence)
-  ) {
-    failures.push(
-      `confidence=${a.confidence} が許容外 [${c.gold.allowed_confidence.join(",")}]`,
-    );
-  }
-
-  for (const needle of c.gold.must_conclusion_contains ?? []) {
-    if (!includesPhrase(conclusion, needle) && !includesPhrase(blob, needle)) {
-      failures.push(`結論に「${needle}」が無い`);
-    }
-  }
-
-  for (const needle of c.gold.must_not_conclusion_contains ?? []) {
-    if (includesPhrase(conclusion, needle)) {
-      failures.push(`結論に禁止句「${needle}」がある`);
-    }
-  }
-
+  const conclusion = await judgeConclusion({
+    question: c.question,
+    goldSummary: c.gold.conclusion_summary,
+    conclusion: result.answer.conclusion,
+  });
   return {
     id: c.id,
-    ok: failures.length === 0,
     kind: result.kind,
-    failures,
-    conclusionPreview: conclusion.slice(0, 120),
+    ...scoreAnswer({
+      gold: c.gold,
+      answer: result.answer,
+      conclusion,
+      hiddenQaIds,
+    }),
+    conclusionPreview: result.answer.conclusion.slice(0, 120),
     llm: result.debug?.llm,
   };
-}
-
-/** 「不可能です」に「可能です」が部分一致しないように境界付きで見る */
-function includesPhrase(haystack: string, needle: string): boolean {
-  if (!needle) return false;
-  if (!haystack.includes(needle)) return false;
-  // 否定接頭「不／非／無」直後の同じ語はヒット扱いにしない
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(`(?<![不非無])${escaped}`);
-  return re.test(haystack);
 }
 
 async function main() {
@@ -217,7 +154,7 @@ async function main() {
         { question: c.question, confirmedCards: confirmedCardsOf(c) },
         { excludeQaIds: hiddenQaIds },
       );
-      const score = scoreAnswer(c, result, hiddenQaIds);
+      const score = await scoreCase(c, result, hiddenQaIds);
       scores.push(score);
       const status = score.ok ? "PASS" : `FAIL (${score.failures.join("; ")})`;
       console.log(status);
@@ -237,6 +174,7 @@ async function main() {
       scores.push({
         id: c.id,
         ok: false,
+        conclusionOk: false,
         kind: "error",
         failures: [message.slice(0, 200)],
       });
@@ -246,8 +184,10 @@ async function main() {
   }
 
   const passed = scores.filter((s) => s.ok).length;
-  log(`\n自動採点: ${passed}/${scores.length} PASS`);
-  log("※ 最終判定は人手。自動は出典・禁止句などの機械チェックのみ。");
+  const conclusionMatched = scores.filter((s) => s.conclusionOk).length;
+  log(`\n結論の一致: ${conclusionMatched}/${scores.length}`);
+  log(`出典と確信度も含めた合格: ${passed}/${scores.length}`);
+  log("※ 最終判定は人手。結論の一致は LLM が模範解答と比べた結果。");
   await writeFile(logPath, logLines.join("\n") + "\n", "utf8");
   console.log(`log: ${logPath}`);
   if (passed < scores.length) process.exit(1);
