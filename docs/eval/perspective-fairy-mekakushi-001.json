@@ -2,6 +2,11 @@
   "id": "perspective-fairy-mekakushi-001",
   "set": "A",
   "question": "メカくしで自分のダーバンデをアンタップしたいんだが敵方に同期の妖精がいるときメカくしの術の効果吸われる？",
+  "confirmed_cards": [
+    {"card_id": "dm23sd2-007", "mention": "メカくし"},
+    {"card_id": "dm25ex3-rp3S07", "mention": "ダーバンデ"},
+    {"card_id": "dm23rp3-013", "mention": "同期の妖精"}
+  ],
   "gold": {
     "conclusion_summary": "吸われる（不可能に近い）。必ず同期の妖精を選ぶ。自分のクリーチャーを選んでも強制選択は回避できない。",
     "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/43917/"],

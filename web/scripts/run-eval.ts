@@ -13,6 +13,7 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { confirmedCardsOf } from "../src/lib/eval/confirmedCards";
 import { citedHiddenQaIds, withoutHiddenUrls } from "../src/lib/eval/hiddenSource";
 import { runJudge } from "../src/lib/judge/runJudge";
 import type { JudgeResponse } from "../src/lib/judge/types";
@@ -21,6 +22,8 @@ type EvalCase = {
   id: string;
   set: "A" | "B";
   question: string;
+  /** 本番の画面でユーザーが選ぶカード。なければ [] */
+  confirmed_cards: Array<{ card_id: string; mention: string }>;
   gold: {
     conclusion_summary: string;
     must_cite_urls: string[];
@@ -58,6 +61,7 @@ async function loadCases(filterId?: string): Promise<EvalCase[]> {
     if (!raw.id || !raw.question || !raw.gold) {
       throw new Error(`${file}: id/question/gold が必須`);
     }
+    confirmedCardsOf(raw); // 指定漏れを、LLM を呼ぶ前に見つける
     if (filterId && raw.id !== filterId) continue;
     cases.push(raw);
   }
@@ -210,7 +214,7 @@ async function main() {
     try {
       const hiddenQaIds = hideSource ? (c.source_qa_ids ?? []) : [];
       const result = await runJudge(
-        { question: c.question },
+        { question: c.question, confirmedCards: confirmedCardsOf(c) },
         { excludeQaIds: hiddenQaIds },
       );
       const score = scoreAnswer(c, result, hiddenQaIds);

@@ -26,6 +26,12 @@ Phase 1 向けの**固定問題集**。最近つまずいた裁定を中心に�
 - `must_conclusion_contains`: 結論（または根拠文）に含めたい語
 - `must_not_conclusion_contains`: 結論にあってはいけない語
 
+本番の画面では、ユーザーが質問に関係するカードを選んでから送る。評価も同じ経路にするため、どの問題にも次を必ず書く。
+
+- `confirmed_cards`: 選ぶカードの `card_id` と、質問文での表記（`mention`）。特定のカードがなければ `[]`
+
+カード名の推定はこの評価では動かない。推定の確認は `web/scripts/smoke/` の `smoke-card-resolve-*.ts` で行う。
+
 公式Q&Aを元にした問題には、次も書く。
 
 - `source_qa_ids`: 元の記事と、ほぼ同じ質問の記事のID。`--hide-source` のときに外す。参考になる程度の類似記事は入れない

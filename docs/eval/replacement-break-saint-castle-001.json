@@ -2,6 +2,9 @@
   "id": "replacement-break-saint-castle-001",
   "set": "A",
   "question": "我竜塔第一層セイントキャッスルの置換ブレイクを使ったとき、セイントキャッスルは手札に戻りますか（墓地置換は効きますか）",
+  "confirmed_cards": [
+    {"card_id": "dm26rp1-057", "mention": "セイントキャッスル"}
+  ],
   "gold": {
     "conclusion_summary": "可能（手札に加わる）。自身の置換ブレイクで離れるため、G城の『離れる時かわりに墓地』は適用されない。",
     "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/48504/"],

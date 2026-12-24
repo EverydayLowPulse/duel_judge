@@ -2,6 +2,7 @@
   "id": "evolution-justdiver-mach-001",
   "set": "A",
   "question": "ジャストダイバーが進化先に引き継がれ、マッハファイターが引き継がれない理由は",
+  "confirmed_cards": [],
   "gold": {
     "conclusion_summary": "ジャストダイバーは出た時に付与された継続的効果なので残る。マッハファイターは常在型なので進化元能力が無視されると失われ引き継がれない。",
     "must_cite_urls": [
