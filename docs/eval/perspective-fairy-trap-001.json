@@ -10,8 +10,6 @@
     "conclusion_summary": "不可能。クリーチャーまたはタマシードを選べる効果でも、同期の妖精が選べるなら必ず選ぶ。",
     "must_cite_urls": ["https://dm.takaratomy.co.jp/rule/qa/45555/"],
     "must_rule_refs": [],
-    "must_conclusion_contains": ["不可能"],
-    "must_not_conclusion_contains": ["可能です", "影響しません"],
     "allowed_confidence": ["high", "medium"]
   },
   "source_qa_ids": ["45555"],

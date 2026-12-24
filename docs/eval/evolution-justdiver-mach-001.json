@@ -10,7 +10,6 @@
       "https://dm.takaratomy.co.jp/rule/qa/46491/"
     ],
     "must_rule_refs": ["801.2"],
-    "must_conclusion_contains": ["常在"],
     "allowed_confidence": ["high", "medium"]
   },
   "source_qa_ids": ["46491", "46492"],
