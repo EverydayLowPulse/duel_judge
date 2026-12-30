@@ -208,7 +208,6 @@ data/
   rules/          # 公式ルール（PDF/HTML）
   qa/             # 公式Q&A
   cards/          # カード詳細（全件ミラー＋オンデマンドキャッシュ。1枚1ファイル）
-  qa-mirror.json  # data/qa を固めた検索用ファイル（生成物。web/ の外に置き、デプロイに含めない）
   aliases/        # 略称→候補リストの辞書（1対N。検証日時付き）
   meta/
     qa_mirror.json              # 公式Q&Aの全件一覧（列挙日時・記事ID一覧）
@@ -217,6 +216,7 @@ data/
     last_synced_at.json   # 最終同期日時（ユーザーへの信頼性表示に使う）
     content_hashes.json   # コンテンツ変更検知用
 web/data/cards/bundled-cards.json  # data/cards を固めたデプロイ同梱ファイル（生成物）
+web/data/qa/bundled-qa.json        # data/qa を固めたデプロイ同梱ファイル（生成物）
 web/data/rules/rules-document.json # 総合ルール全文（生成物）
 ```
 
@@ -251,7 +251,7 @@ web/data/rules/rules-document.json # 総合ルール全文（生成物）
 - 取得: `npm run mirror:qa`（`web/scripts/mirror-qa.ts`）。1秒間隔・直列で1時間強。止めても再実行で再開でき、20件連続で失敗したら中断する。最後に検索用ファイルも作る
 - 更新: `npm run mirror:qa -- --relist`。増えた分と、取得から30日を過ぎた記事を取り直す
 - 検索: `web/src/lib/qa/search.ts`。連続する2文字の組で照合し、珍しい組ほど重く見る（BM25）。質問文と回答文の両方が対象
-- 本文の再配布を避けるため、gitにもデモ環境にも入れない
+- 同梱: `npm run build:qa`（`prebuild` に含む）で `web/data/qa/bundled-qa.json` を生成し、`/api/**` に同梱する。gitには入れない。元データがない環境では既存の同梱ファイルを残す
 
 ## 公式サイトへの配慮・法務
 
@@ -259,14 +259,15 @@ web/data/rules/rules-document.json # 総合ルール全文（生成物）
 - ユーザー向けの本命ガードは「確定カードUIで無駄打ちを減らす」＋キャッシュ共有。公開時は `/api/cards` のIP単位制限も検討
 - タカラトミーの[サイトポリシー](https://www.takaratomy.co.jp/utility/sitepolicy/)は、企業等の非営利目的の使用、個人的な使用、その他著作権法で認められる場合を除き、許諾なく使用できないとしている（2026-12-30確認）。公開デモがこの例外に入るかははっきりしない。個人利用（非公開）と、課金を伴う公開サービスでは法的リスクが大きく異なる
 - **公開・課金の前に `dm.takaratomy.co.jp` のサイトポリシーを精読し、必要なら問い合わせる**（Phase 1 → Phase 2 の間の必須工程とする）
-- 全件ミラーをデプロイに同梱する判断（2026-10）は、上記の「再配布」に最も近い。公開URLのデモで同梱するなら、
+- カード（2026-10）と公式Q&A（2026-12）の全件ミラーをデプロイに同梱する判断は、上記の「再配布」に最も近い。公開URLのデモで同梱するなら、
   この確認を先送りにしている状態であることを認識しておく
 
 ## 公式ルールの渡し方
 
 総合ルールは検索で絞り込まず、全文を毎回LLMに渡す。
 
-- `npm run build:rules` でPDFから本文を取り出し、条文番号ごとに区切って `web/data/rules/rules-document.json` に保存する。区切りは引用の照合に使い、LLMには全文をつなげて渡す
+- `npm run build:rules` でPDFから本文を取り出し、条文番号ごとに区切って `web/data/qa/bundled-qa.json        # data/qa を固めたデプロイ同梱ファイル（生成物）
+web/data/rules/rules-document.json` に保存する。区切りは引用の照合に使い、LLMには全文をつなげて渡す
 - 全文と手順をプロンプトの先頭に固定し、質問ごとに変わるものを後ろに置く。先頭が同じだと、APIのキャッシュで入力が安くなる
 - 特定の能力・カード・論点への答えや注意はプロンプトに書かない
 

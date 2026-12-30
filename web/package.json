@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build:rules": "tsx scripts/build-rules-document.ts",
-    "prebuild": "npm run build:rules && npm run build:cards",
+    "prebuild": "npm run build:rules && npm run build:cards && npm run build:qa",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

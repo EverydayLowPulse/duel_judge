@@ -1,7 +1,9 @@
 /**
- * data/qa/*.json のうち、公式の一覧にある記事を data/qa-mirror.json に固める。
+ * data/qa/*.json のうち、公式の一覧にある記事を web/data/qa/bundled-qa.json に固め、デプロイへ同梱する。
  *
  *   npm run build:qa
+ *
+ * 元データがない環境（Vercel のリモートビルド等）では既存の同梱ファイルを残す。
  */
 import { promises as fs } from "node:fs";
 import path from "node:path";
@@ -9,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import type { OfficialQa } from "../src/lib/official/qaTypes";
 import { dataRoot, qaCacheDir } from "../src/lib/paths";
 import {
-  qaMirrorPath,
+  bundledQaMirrorPath,
   QA_MIRROR_VERSION,
   type QaMirrorBundle,
 } from "../src/lib/qa/mirror";
@@ -31,7 +33,7 @@ export async function readQaMirrorMeta(): Promise<QaMirrorMeta | null> {
 export async function buildQaBundle(): Promise<void> {
   const meta = await readQaMirrorMeta();
   if (!meta) {
-    console.warn("[build-qa] 一覧がない。先に npm run mirror:qa を実行する");
+    console.warn("[build-qa] 一覧がないので同梱ファイルを更新しない（作るには npm run mirror:qa）");
     return;
   }
 
@@ -46,12 +48,17 @@ export async function buildQaBundle(): Promise<void> {
     }
   }
 
+  if (articles.length === 0) {
+    console.warn("[build-qa] 本文が1件もないので同梱ファイルを更新しない");
+    return;
+  }
+
   const bundle: QaMirrorBundle = {
     version: QA_MIRROR_VERSION,
     builtAt: new Date().toISOString(),
     articles,
   };
-  const out = qaMirrorPath();
+  const out = bundledQaMirrorPath();
   await fs.mkdir(path.dirname(out), { recursive: true });
   await fs.writeFile(out, JSON.stringify(bundle), "utf8");
   console.log(`[build-qa] wrote ${out}（${articles.length}/${meta.ids.length}件）`);

@@ -22,11 +22,12 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: lanDevOrigins(),
   // PDF 抽出（unpdf）をバンドルせず Node 側で読む
   serverExternalPackages: ["unpdf"],
-  // ビルド同梱の総合ルール全文・カード全件ミラーを Serverless 関数に含める
+  // ビルド同梱の総合ルール全文・カードと公式Q&Aの全件ミラーを Serverless 関数に含める
   outputFileTracingIncludes: {
     "/api/**/*": [
       "./data/rules/rules-document.json",
       "./data/cards/bundled-cards.json",
+      "./data/qa/bundled-qa.json",
     ],
   },
 };

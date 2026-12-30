@@ -99,9 +99,9 @@ npx tsx scripts/smoke/smoke-card-resolve-bande.ts
 - ルール・Q&A: ローカルミラー（リポジトリルートの `data/`）
 - **総合ルール全文**: ビルド時に `web/data/rules/rules-document.json` を生成して同梱（実行時 PDF 抽出を避ける）。ルール改訂時は `npm run build:rules` または再デプロイ
 - カード: 全件ミラー（`npm run mirror:cards` → `data/cards/`）を `npm run build:cards` で `web/data/cards/bundled-cards.json` に固めて同梱。ミラーにない新カードだけ都度取得 + TTL付きキャッシュ
-- 公式Q&A: 全件ミラー（`npm run mirror:qa` → `data/qa/` と `data/qa-mirror.json`）。デプロイには含めず、ない環境では公式サイトを検索する
+- 公式Q&A: 全件ミラー（`npm run mirror:qa` → `data/qa/`）を `npm run build:qa` で `web/data/qa/bundled-qa.json` に固めて同梱。ファイルがなければ公式サイトを検索する
 - 略称辞書: `data/aliases/`（1対N）
-- `data/` は原則 `.gitignore`（`rules-document.json` / `bundled-cards.json` も生成物として ignore）
+- `data/` は原則 `.gitignore`（`rules-document.json` / `bundled-cards.json` / `bundled-qa.json` も生成物として ignore）
 
 ## 認証・課金
 

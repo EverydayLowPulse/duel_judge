@@ -1,13 +1,13 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { OfficialQa } from "../official/qaTypes";
-import { dataRoot } from "../paths";
 import { createQaSearch, type QaSearch } from "./search";
 
 /**
  * 公式Q&Aの全件ミラー。
- * `npm run mirror:qa` で data/qa/ に本文を貯め、data/qa-mirror.json に固める。
- * 本文は公式の著作物なので、git にもデプロイにも入れない。
+ * `npm run mirror:qa` で data/qa/ に本文を貯め、web/data/qa/bundled-qa.json に固めて
+ * デプロイへ同梱する。
+ * 本文は公式の著作物なので、git には入れない。
  */
 export const QA_MIRROR_VERSION = 1;
 
@@ -30,9 +30,9 @@ export function parseQaMirrorBundle(raw: string): QaMirrorBundle | null {
   }
 }
 
-/** web/ の中に置くと、手元からのデプロイで公式の本文まで配備される。必ず外に置く */
-export function qaMirrorPath(): string {
-  return path.join(dataRoot(), "qa-mirror.json");
+/** デプロイ同梱のミラー */
+export function bundledQaMirrorPath(): string {
+  return path.join(process.cwd(), "data", "qa", "bundled-qa.json");
 }
 
 export type QaMirror = {
@@ -53,7 +53,7 @@ let loading: Promise<QaMirror | null> | null = null;
 /** 全件ミラーを1回だけ読む。未生成なら null を返し、呼び出し側は公式サイトの検索を使う */
 export function loadQaMirror(): Promise<QaMirror | null> {
   loading ??= fs
-    .readFile(qaMirrorPath(), "utf8")
+    .readFile(bundledQaMirrorPath(), "utf8")
     .then((raw) => {
       const bundle = parseQaMirrorBundle(raw);
       return bundle ? createQaMirror(bundle) : null;
