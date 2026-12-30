@@ -4,18 +4,25 @@
  * 使い方:
  *   npx tsx scripts/run-eval.ts              # 一覧＋JSON検証のみ
  *   npx tsx scripts/run-eval.ts --full       # runJudge まで実行して自動採点
- *   npx tsx scripts/run-eval.ts --id=xxx     # 1件だけ（--full と併用可）
+ *   npx tsx scripts/run-eval.ts --id=xxx     # その問題だけ（カンマ区切りで複数。--full と併用可）
  *   npx tsx scripts/run-eval.ts --full --hide-source
  *                                            # 元の記事を見せずに解かせる（source_qa_ids がある問題だけ）
+ *   npx tsx scripts/run-eval.ts --full --thinking
+ *                                            # 答える前に考えさせる
+ *   npx tsx scripts/run-eval.ts --full --times=3
+ *                                            # 各問を3回ずつ解かせる（回答は毎回少し変わる）
+ *
+ * 回答と採点は temp/eval-runs/ に残す。採点だけを見直すときは、解き直さずにこれを使う。
  *
  * 自動採点は補助。最終の正誤は docs/evaluation.md どおり人手。
  */
-import { readdir, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { confirmedCardsOf } from "../src/lib/eval/confirmedCards";
 import { judgeConclusion } from "../src/lib/eval/judgeConclusion";
-import { scoreAnswer, type EvalGold } from "../src/lib/eval/scoreAnswer";
+import { scoreAnswer, type EvalGold, type Score } from "../src/lib/eval/scoreAnswer";
 import { runJudge } from "../src/lib/judge/runJudge";
 import type { JudgeResponse } from "../src/lib/judge/types";
 
@@ -31,20 +38,22 @@ type EvalCase = {
   notes?: string;
 };
 
-type AutoScore = {
+type Run = {
   id: string;
-  ok: boolean;
-  conclusionOk: boolean;
-  kind: string;
-  failures: string[];
-  conclusionPreview?: string;
-  llm?: string;
+  /** 何回目か（1から） */
+  n: number;
+  sec: number;
+  score: Score;
+  result?: JudgeResponse;
 };
+
+/** 公式サイトへの通信は間隔を空けて直列になるので、同時に動くのは主に LLM の待ち時間 */
+const CONCURRENCY = 7;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const EVAL_DIR = path.join(ROOT, "docs", "eval");
 
-async function loadCases(filterId?: string): Promise<EvalCase[]> {
+async function loadCases(filterIds?: string[]): Promise<EvalCase[]> {
   const files = (await readdir(EVAL_DIR))
     .filter((f) => f.endsWith(".json"))
     .sort();
@@ -57,7 +66,7 @@ async function loadCases(filterId?: string): Promise<EvalCase[]> {
       throw new Error(`${file}: id/question/gold が必須`);
     }
     confirmedCardsOf(raw); // 指定漏れを、LLM を呼ぶ前に見つける
-    if (filterId && raw.id !== filterId) continue;
+    if (filterIds && !filterIds.includes(raw.id)) continue;
     cases.push(raw);
   }
   return cases;
@@ -67,130 +76,143 @@ async function scoreCase(
   c: EvalCase,
   result: JudgeResponse,
   hiddenQaIds: string[],
-): Promise<AutoScore> {
+): Promise<Score> {
   if (result.kind !== "answer") {
-    return {
-      id: c.id,
-      ok: false,
-      conclusionOk: false,
-      kind: result.kind,
-      failures: [`kind=${result.kind}（answer 期待）`],
-      llm: result.kind === "withhold" ? result.debug?.llm : undefined,
-    };
+    const reason = result.kind === "withhold" ? `: ${result.withhold.reason}` : "";
+    return failed(`回答なし（${result.kind}）${reason}`);
   }
   const conclusion = await judgeConclusion({
     question: c.question,
     goldSummary: c.gold.conclusion_summary,
     conclusion: result.answer.conclusion,
   });
-  return {
-    id: c.id,
-    kind: result.kind,
-    ...scoreAnswer({
-      gold: c.gold,
-      answer: result.answer,
-      conclusion,
-      hiddenQaIds,
+  return scoreAnswer({
+    gold: c.gold,
+    answer: result.answer,
+    conclusion,
+    hiddenQaIds,
+  });
+}
+
+function failed(reason: string): Score {
+  return { ok: false, conclusionOk: false, failures: [reason] };
+}
+
+async function runCase(
+  c: EvalCase,
+  n: number,
+  options: { hideSource: boolean; thinking: boolean },
+): Promise<Run> {
+  const started = Date.now();
+  const sec = () => Math.round((Date.now() - started) / 1000);
+  const hiddenQaIds = options.hideSource ? (c.source_qa_ids ?? []) : [];
+  try {
+    const result = await runJudge(
+      { question: c.question, confirmedCards: confirmedCardsOf(c) },
+      { excludeQaIds: hiddenQaIds, thinking: options.thinking },
+    );
+    const answeredSec = sec();
+    const score = await scoreCase(c, result, hiddenQaIds);
+    return { id: c.id, n, sec: answeredSec, score, result };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { id: c.id, n, sec: sec(), score: failed(`エラー: ${message.slice(0, 200)}`) };
+  }
+}
+
+/** 順番を保ったまま、最大 limit 件ずつ同時に実行する */
+async function mapLimited<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        results[i] = await fn(items[i]!);
+      }
     }),
-    conclusionPreview: result.answer.conclusion.slice(0, 120),
-    llm: result.debug?.llm,
-  };
+  );
+  return results;
+}
+
+function gitCommit(): string {
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: ROOT, encoding: "utf8" }).trim();
+  const dirty = git("status", "--porcelain", "web") ? "+未コミットの変更" : "";
+  return git("rev-parse", "--short", "HEAD") + dirty;
 }
 
 async function main() {
   const args = process.argv.slice(2);
-  const full = args.includes("--full");
+  const valueOf = (name: string) =>
+    args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
   const hideSource = args.includes("--hide-source");
-  const idArg = args.find((a) => a.startsWith("--id="));
-  const filterId = idArg?.slice("--id=".length);
+  const thinking = args.includes("--thinking");
+  const times = Number(valueOf("times") ?? 1);
+  if (!Number.isInteger(times) || times < 1) {
+    throw new Error("--times は1以上の整数");
+  }
+  const filterIds = valueOf("id")?.split(",");
 
-  const loaded = await loadCases(filterId);
+  const loaded = await loadCases(filterIds);
   const cases = hideSource
     ? loaded.filter((c) => (c.source_qa_ids ?? []).length > 0)
     : loaded;
   if (cases.length === 0) {
-    console.error(
-      loaded.length > 0
-        ? "source_qa_ids のある問題がない"
-        : filterId
-          ? `no case id=${filterId}`
-          : "no eval cases",
-    );
-    process.exit(1);
+    throw new Error(`対象の問題がない: ${filterIds ?? "全件"}`);
   }
 
-  console.log(`eval cases: ${cases.length} under docs/eval/`);
-  for (const c of cases) {
-    console.log(
-      `  [${c.set}] ${c.id} — ${c.question.slice(0, 40)}${c.question.length > 40 ? "…" : ""}`,
-    );
-  }
-
-  if (!full) {
-    console.log("\nJSON OK. 全文判定は: npx tsx scripts/run-eval.ts --full");
+  if (!args.includes("--full")) {
+    for (const c of cases) console.log(`[${c.set}] ${c.id} — ${c.question}`);
+    console.log(`\n${cases.length}問。JSON OK。解かせるときは --full を付ける`);
     return;
   }
 
-  // PowerShell Tee-Object は UTF-16 になりがちなので、ランナー側でも UTF-8 ログを残す
-  // 2つの条件の点数を混ぜないよう、ログも分ける
-  const logPath = path.join(
-    ROOT,
-    "temp",
-    hideSource ? "eval-full-run-hidden.txt" : "eval-full-run.txt",
+  const condition = `元の記事: ${hideSource ? "見せない" : "見せる"} / thinking: ${thinking ? "あり" : "なし"}`;
+  console.log(`${cases.length}問 × ${times}回（${condition}）`);
+  const jobs = cases.flatMap((c) =>
+    Array.from({ length: times }, (_, i) => ({ c, n: i + 1 })),
   );
-  const logLines: string[] = [];
-  const log = (line: string) => {
-    console.log(line);
-    logLines.push(line);
-  };
+  const runs = await mapLimited(jobs, CONCURRENCY, ({ c, n }) =>
+    runCase(c, n, { hideSource, thinking }),
+  );
 
-  log(`\n--full: runJudge …（元の記事: ${hideSource ? "見せない" : "見せる"}）`);
-  const scores: AutoScore[] = [];
-  for (const c of cases) {
-    process.stdout.write(`→ ${c.id} … `);
-    try {
-      const hiddenQaIds = hideSource ? (c.source_qa_ids ?? []) : [];
-      const result = await runJudge(
-        { question: c.question, confirmedCards: confirmedCardsOf(c) },
-        { excludeQaIds: hiddenQaIds },
-      );
-      const score = await scoreCase(c, result, hiddenQaIds);
-      scores.push(score);
-      const status = score.ok ? "PASS" : `FAIL (${score.failures.join("; ")})`;
-      console.log(status);
-      logLines.push(`→ ${c.id} … ${status}`);
-      if (score.conclusionPreview) {
-        const line = `   結論: ${score.conclusionPreview}`;
-        console.log(line);
-        logLines.push(line);
-      }
-      if (score.llm) {
-        const line = `   モデル: ${score.llm}`;
-        console.log(line);
-        logLines.push(line);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      scores.push({
-        id: c.id,
-        ok: false,
-        conclusionOk: false,
-        kind: "error",
-        failures: [message.slice(0, 200)],
-      });
-      console.log(`ERROR ${message.slice(0, 120)}`);
-      logLines.push(`→ ${c.id} … ERROR ${message.slice(0, 120)}`);
+  for (const run of runs) {
+    console.log(
+      `${run.score.conclusionOk ? "○" : "×"} ${run.id} #${run.n}（${run.sec}秒）`,
+    );
+    if (run.result?.kind === "answer") {
+      console.log(`   結論: ${run.result.answer.conclusion.slice(0, 160)}`);
     }
+    for (const f of run.score.failures) console.log(`   - ${f}`);
   }
+  const count = (key: "ok" | "conclusionOk") =>
+    runs.filter((r) => r.score[key]).length;
+  console.log(`\n結論の一致: ${count("conclusionOk")}/${runs.length}`);
+  console.log(`出典と確信度も含めた合格: ${count("ok")}/${runs.length}`);
+  console.log("※ 結論の一致は LLM が模範解答と比べた結果。最終判定は人手。");
 
-  const passed = scores.filter((s) => s.ok).length;
-  const conclusionMatched = scores.filter((s) => s.conclusionOk).length;
-  log(`\n結論の一致: ${conclusionMatched}/${scores.length}`);
-  log(`出典と確信度も含めた合格: ${passed}/${scores.length}`);
-  log("※ 最終判定は人手。結論の一致は LLM が模範解答と比べた結果。");
-  await writeFile(logPath, logLines.join("\n") + "\n", "utf8");
-  console.log(`log: ${logPath}`);
-  if (passed < scores.length) process.exit(1);
+  const finishedAt = new Date().toISOString();
+  const outDir = path.join(ROOT, "temp", "eval-runs");
+  await mkdir(outDir, { recursive: true });
+  const out = path.join(
+    outDir,
+    `${finishedAt.replace(/[:.]/g, "-")}${hideSource ? "-hidden" : ""}${thinking ? "-thinking" : ""}.json`,
+  );
+  await writeFile(
+    out,
+    JSON.stringify(
+      { finishedAt, commit: gitCommit(), hideSource, thinking, runs },
+      null,
+      2,
+    ),
+    "utf8",
+  );
+  console.log(`保存先: ${out}`);
 }
 
 main().catch((e) => {

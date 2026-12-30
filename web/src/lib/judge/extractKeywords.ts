@@ -39,33 +39,6 @@ export function extractSearchKeywords(question: string): string[] {
   return out.sort((a, b) => b.length - a.length);
 }
 
-/** Q&A検索に使うクエリ候補（先頭から試し、ヒットしたものを使う） */
-export function buildQaQueryCandidates(
-  question: string,
-  officialName?: string,
-): string[] {
-  const keys = extractSearchKeywords(question);
-  // 広い1語より、複合語を先に試す（「ニンジャストライク」だけだと無関係ヒットしやすい）
-  const combined: string[] = [];
-  if (keys.length >= 2) combined.push(`${keys[0]} ${keys[1]}`);
-  if (keys.length >= 3) combined.push(`${keys[0]} ${keys[2]}`);
-
-  const list = [
-    ...(officialName ? [officialName] : []),
-    ...combined,
-    ...keys,
-  ].filter(Boolean);
-
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const q of list) {
-    if (seen.has(q)) continue;
-    seen.add(q);
-    out.push(q);
-  }
-  return out;
-}
-
 const STOP = new Set([
   "場合",
   "とき",

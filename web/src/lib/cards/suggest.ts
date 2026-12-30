@@ -1,6 +1,6 @@
 import { ensureSeedAliases } from "../aliases/seed";
 import { getAliasEntry, listAliasEntries } from "../aliases/store";
-import { KEYWORD_RULE_DICTIONARY } from "../rules/keywordDictionary";
+import { KEYWORD_NAMES } from "./keywordNames";
 import { loadCardMirror } from "./mirror";
 import {
   searchCardNames,
@@ -66,10 +66,6 @@ export async function suggestForQuery(
 }
 
 /** キーワード能力名（カード名の一部と紛らわしいので部分名として拾わない） */
-const KEYWORD_TERMS = KEYWORD_RULE_DICTIONARY.flatMap((k) => [
-  k.label,
-  ...k.aliases,
-]);
 
 /** 質問文から、関係しそうなカードを語句ごとにまとめて返す */
 export async function suggestForQuestion(
@@ -86,7 +82,7 @@ export async function suggestForQuestion(
     available: true,
     groups: suggestCardsFromQuestion(mirror.nameIndex, question, {
       aliases,
-      reservedTerms: KEYWORD_TERMS,
+      reservedTerms: KEYWORD_NAMES,
     }),
   };
 }

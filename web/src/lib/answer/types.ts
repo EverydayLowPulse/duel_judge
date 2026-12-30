@@ -1,5 +1,3 @@
-import type { OfficialCard } from "../official/types";
-
 export type EvidenceItem = {
   type: "qa" | "rule" | "card";
   label: string;
@@ -36,21 +34,13 @@ export type AnswerDisplayMeta = {
   last_synced_at: string | null;
 };
 
-export type EvidenceChunk = {
+/** 回答の根拠にしてよい公式の文章1件（条文・Q&A・カード） */
+export type EvidenceSource = {
+  /** モデルに名指しさせるID。例: "rule:101.4a" / "qa:42363" / "card:dm22ex1-011" */
   id: string;
   type: "qa" | "rule" | "card";
   label: string;
   url: string;
   text: string;
   rule_ref?: string;
-};
-
-export type JudgeContext = {
-  question: string;
-  cardQuery?: string;
-  card?: OfficialCard;
-  cards?: OfficialCard[];
-  /** 公式情報から作った内部時系列検証。出典ではなく回答の論理制約。 */
-  scenarioAnalysis?: string;
-  chunks: EvidenceChunk[];
 };

@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { readQaCache, writeQaCache } from "../cache/qaCache";
 import { withOfficialRateLimit } from "./rateLimit";
-import type { OfficialQa, QaSearchHit, QaSearchResult } from "./qaTypes";
+import type { OfficialQa, QaSearchHit } from "./qaTypes";
 
 const BASE = "https://dm.takaratomy.co.jp";
 const UA = "duel_judge/0.1 (personal research; respectful rate limit)";
@@ -47,6 +47,14 @@ export async function searchQaHits(keyword: string): Promise<QaSearchHit[]> {
     return res.text();
   });
 
+  return parseQaListHtml(html).hits;
+}
+
+/** 検索結果と全件一覧は同じ形のページ。1ページは10件で、新しい順に並ぶ */
+export function parseQaListHtml(html: string): {
+  hits: QaSearchHit[];
+  lastPage: number;
+} {
   const $ = cheerio.load(html);
   const hits: QaSearchHit[] = [];
   const seen = new Set<string>();
@@ -63,7 +71,29 @@ export async function searchQaHits(keyword: string): Promise<QaSearchHit[]> {
     });
   });
 
-  return hits;
+  let lastPage = Number($(".wp-pagenavi .current").first().text()) || 1;
+  $('.wp-pagenavi a[href*="/page/"]').each((_, el) => {
+    const page = Number(($(el).attr("href") ?? "").match(/\/page\/(\d+)/)?.[1]);
+    if (page > lastPage) lastPage = page;
+  });
+
+  return { hits, lastPage };
+}
+
+/** 全件一覧の1ページ（取り込み用） */
+export async function fetchQaListPage(
+  page: number,
+): Promise<{ hits: QaSearchHit[]; lastPage: number }> {
+  const url = page === 1 ? `${BASE}/rule/qa/` : `${BASE}/rule/qa/page/${page}/`;
+  const html = await withOfficialRateLimit(async () => {
+    const res = await fetch(url, {
+      headers: { "User-Agent": UA },
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`qa list failed: HTTP ${res.status} page=${page}`);
+    return res.text();
+  });
+  return parseQaListHtml(html);
 }
 
 /**
@@ -71,7 +101,7 @@ export async function searchQaHits(keyword: string): Promise<QaSearchHit[]> {
  */
 export async function fetchQaArticle(qaId: string): Promise<OfficialQa> {
   const cached = await readQaCache(qaId);
-  if (cached) return cached;
+  if (cached?.question && cached.answer) return cached;
 
   const url = articleUrl(qaId);
   const html = await withOfficialRateLimit(async () => {
@@ -86,6 +116,10 @@ export async function fetchQaArticle(qaId: string): Promise<OfficialQa> {
   });
 
   const article = parseQaArticleHtml(qaId, html);
+  // 読めなかったページを保存すると、以後ずっと空の記事を使ってしまう
+  if (!article.question || !article.answer) {
+    throw new Error(`qa article empty: id=${qaId}`);
+  }
   await writeQaCache(article);
   return article;
 }
@@ -115,47 +149,4 @@ export function parseQaArticleHtml(qaId: string, html: string): OfficialQa {
     answer,
     fetchedAt: new Date().toISOString(),
   };
-}
-
-/** 質問文との語句重なりで一覧を並べ替える（公式の並びが新しい順でずれる対策） */
-function rankHitsByQuestion(
-  hits: QaSearchHit[],
-  question: string,
-): QaSearchHit[] {
-  const tokens = (question.match(/[\u3040-\u30ff\u4e00-\u9fffA-Za-z0-9]+/g) ?? [])
-    .filter((t) => t.length >= 2);
-  if (tokens.length === 0) return hits;
-
-  const score = (preview: string) =>
-    tokens.reduce((s, t) => (preview.includes(t) ? s + t.length : s), 0);
-
-  return [...hits].sort(
-    (a, b) => score(b.questionPreview) - score(a.questionPreview),
-  );
-}
-
-/**
- * 検索し、必要なら上位記事の本文まで取得する。
- */
-export async function searchQa(
-  query: string,
-  options?: { maxArticles?: number; rankBy?: string },
-): Promise<QaSearchResult> {
-  const q = query.trim();
-  const hits = await searchQaHits(q);
-  const maxArticles = options?.maxArticles ?? 0;
-  const ordered = options?.rankBy
-    ? rankHitsByQuestion(hits, options.rankBy)
-    : hits;
-
-  if (maxArticles <= 0) {
-    return { query: q, hits: ordered };
-  }
-
-  const articles: OfficialQa[] = [];
-  for (const hit of ordered.slice(0, maxArticles)) {
-    articles.push(await fetchQaArticle(hit.qaId));
-  }
-
-  return { query: q, hits: ordered, articles };
 }

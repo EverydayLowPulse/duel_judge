@@ -1,7 +1,7 @@
 # 回答フォーマット
 
 方針: LLMは自由文ではなく **JSON** を返す。UIはそれを人間向けに整形する。  
-理由: Evidence Gate（出典検証）とテスト採点を機械的にやるため。
+理由: 引用の照合とテスト採点を機械的にやるため。
 
 ## 回答の種類
 
@@ -56,11 +56,11 @@
 | `resolved_cards` | はい | 質問中の表記 → 確定した正式名 |
 | `resolved_cards[].card_id` | はい | 公式詳細の `id`。再開時に再検索を避ける |
 | `resolved_cards[].detail_url` | はい | 公式詳細URL |
-| `evidence` | はい（1件以上） | 根拠。空なら `withhold` にする。結論に使わないチャンクは載せない（関係薄いルールの羅列禁止） |
+| `evidence` | はい（1件以上） | 根拠。空なら `withhold` にする。結論に使わない出典は載せない（関係薄いルールの羅列禁止） |
 | `evidence[].type` | はい | `qa` / `rule` / `card` のみ。wiki不可 |
 | `evidence[].rule_ref` | `type=rule` のとき必須 | ルール番号（例: `111.1`）。採点・突合用 |
 | `evidence[].url` | はい | `dm.takaratomy.co.jp` のみ |
-| `evidence[].quote` | はい | 取得済みテキストからの引用（要約・言い換え禁止） |
+| `evidence[].quote` | はい | 渡した資料からの引用（要約・言い換え禁止） |
 | `reasoning` | `confidence` が `medium` / `low` のとき必須。`high` でも総合ルールがあるなら推奨 | 根拠から結論への橋渡し。Q&Aの言い換えだけで終わらず、取得済みルールの原理（例: 801.2＝進化は同一クリーチャーで効果継続）を1〜2文で書く |
 | `conclusion` | はい | 1〜2文で断言。前置きや免責は書かない |
 | `confidence` | はい | 下表 |
@@ -116,35 +116,28 @@
 ```json
 {
   "kind": "withhold",
-  "reason": "出典検証に失敗した／根拠チャンクが不足",
+  "reason": "出典検証に失敗した／根拠が不足",
   "tried": ["ルール検索", "Q&A検索"],
   "next_hint": "カード正式名を指定してもう一度質問してください。"
 }
 ```
 
-## Evidence Gate（機械チェック）
+## 引用の照合（機械チェック）
 
-`answer` を出す前に通す。**ハード失敗だけ withhold**。ソフト失敗はラベルを直して回答する。
+LLMが返す `evidence` は、出典のID（`rule:101.4a` / `qa:48739` / `card:…`）と `quote` だけ。`type`・`label`・`url`・`rule_ref` は、照合のあとにプログラムが付ける（`web/src/lib/answer/citations.ts`）。
 
-### ハード（保留）
+### 保留する場合
 
-1. `evidence` が1件以上ある
-2. 各 `url` が `https://dm.takaratomy.co.jp/` で始まる
-3. 各 `quote` が、検索で取得済みのチャンクに含まれること  
-   - **曖昧一致（類似度）は使わない**
-   - ただし照合前に双方を正規化する: 空白・改行の除去、全角/半角の統一など  
-   - 正規化後の部分文字列一致で判定（PDF抽出の改行ズレによる偽陰性を防ぐ）
-4. `evidence[].type` が `qa` / `rule` / `card` のみ
-5. `type: rule` には `rule_ref` がある
-6. `conclusion` が空でない
+次のどちらかに当てはまると、回答を出さない。`evidence` があるのに照合に失敗したときは、1回だけ書き直させてから判断する。
 
-### ソフト（自動修正して回答）
+1. `evidence` が1件もない
+2. `quote` が、渡した資料のどこにもない
+   - **曖昧一致（類似度）は使わない**。空白・改行の除去、全角/半角の統一などの正規化をしてから、部分文字列の一致で判定する
+   - 出典のIDは違うが、10文字以上の `quote` が渡した別の資料にあるときは、正しい出典に直して通す
 
-`confidence` と根拠種別の食い違いは保留しない。
+### 直して回答する場合
 
-- `high` / `medium` なのに `type: qa` がない → `low`（ruleあり）または `medium`（cardのみ）へ下げ、`confidence_note` に注記
-- `low` なのに `type: qa` がある → `medium` へ上げる
-- `medium` / `low` で `reasoning` が空 → 短い注記を自動付与
+公式Q&Aの引用がないのに `confidence` が `high` / `medium` なら、`low` に下げる（`web/src/lib/answer/confidence.ts`）。
 
 ## ユーザー向け表示（整形例）
 
