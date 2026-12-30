@@ -24,11 +24,7 @@ async function main() {
         relevantAbility: "",
       },
     ],
-    entities: ["ダーバンデ", "アンティハムト", "ドギラゴン逆"],
-    events: ["進化", "攻撃", "革命チェンジ"],
-    concepts: ["革命チェンジ", "パワー"],
     qaQueries: ["革命チェンジ パワー", "G-NEO 革命チェンジ"],
-    ruleQueries: ["革命チェンジ", "進化クリーチャー"],
   };
 
   // カード語句なし: 略称だけで解決できること

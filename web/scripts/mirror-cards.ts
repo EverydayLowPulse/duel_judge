@@ -20,6 +20,7 @@ import {
 } from "../src/lib/official/card";
 import { setOfficialMinIntervalMs } from "../src/lib/official/rateLimit";
 import { buildCardsBundle, mirrorMetaPath } from "./build-cards-bundle";
+import { arg, withRetry, writeJson } from "./mirror-util";
 
 type MirrorMeta = {
   listedAt: string;
@@ -30,42 +31,12 @@ type MirrorMeta = {
 
 const LIST_REUSE_MS = 24 * 60 * 60 * 1000;
 const MAX_CONSECUTIVE_FAILURES = 20;
-const RETRY_DELAYS_MS = [5_000, 15_000, 45_000];
-
-function arg(name: string): string | undefined {
-  const hit = process.argv.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
-  if (!hit) return undefined;
-  return hit.includes("=") ? hit.slice(hit.indexOf("=") + 1) : "true";
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-async function withRetry<T>(label: string, fn: () => Promise<T>): Promise<T> {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await fn();
-    } catch (e) {
-      const delay = RETRY_DELAYS_MS[attempt];
-      if (delay == null) throw e;
-      console.warn(
-        `[mirror] ${label} 失敗、${delay / 1000}秒後に再試行: ${e instanceof Error ? e.message : e}`,
-      );
-      await sleep(delay);
-    }
-  }
-}
-
 async function readMeta(): Promise<MirrorMeta | null> {
   try {
     return JSON.parse(await fs.readFile(mirrorMetaPath(), "utf8")) as MirrorMeta;
   } catch {
     return null;
   }
-}
-
-async function writeJson(file: string, data: unknown): Promise<void> {
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, JSON.stringify(data, null, 2), "utf8");
 }
 
 async function listAllIds(relist: boolean): Promise<MirrorMeta> {

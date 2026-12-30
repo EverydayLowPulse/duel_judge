@@ -2,7 +2,7 @@
 
 Phase 1 向けの**固定問題集**。最近つまずいた裁定を中心に、正答の要約と必須出典を先に決めておく。
 
-ここにある問題は、すべて**開発用**（既知の誤答の再発防止）。正解の一部が実装に書き込まれているため、初めて見る質問への正答率は測れない。ホールドアウトはリポジトリに置かない（[ADR 0001](../adr/0001-separate-holdout-evaluation.md)）。
+ここにある問題は、すべて**開発用**（既知の誤答の再発防止）。この問題を見ながら実装を直してきたため、初めて見る質問への正答率は測れない。ホールドアウトはリポジトリに置かない（[ADR 0001](../adr/0001-separate-holdout-evaluation.md)）。
 
 採点ルールの正本は [`../evaluation.md`](../evaluation.md)。
 
@@ -47,11 +47,13 @@ npx tsx scripts/run-eval.ts              # 一覧のみ
 npx tsx scripts/run-eval.ts --full       # 全件 runJudge（APIキー必要・時間かかる）
 npx tsx scripts/run-eval.ts --full --id=replacement-break-saint-castle-001
 npx tsx scripts/run-eval.ts --full --hide-source   # 元の記事を見せずに解かせる
+npx tsx scripts/run-eval.ts --full --times=3 --id=a,b # 指定した問題を3回ずつ解かせる
+npx tsx scripts/run-eval.ts --full --thinking      # 答える前に考えさせる
 ```
 
-`--hide-source` は `source_qa_ids` のある問題だけを実行し、その記事を検索結果と `qaSeeds` の両方から外す。外した記事は必須出典から除き、引用していれば不合格にする。ログは `temp/eval-full-run-hidden.txt` に分かれる。
+`--hide-source` は `source_qa_ids` のある問題だけを実行し、その記事を検索結果から外す。外した記事は必須出典から除き、引用していれば不合格にする。
 
-外れるのは記事だけで、プロンプトや `concepts.ts` に書かれた原則は残る。今の開発用の問題では、`--hide-source` で正解しても、推論できた証拠にはならない。
+回答は毎回少し変わるので、答えが割れる問題は `--times` で複数回解かせる。回答と採点は `temp/eval-runs/` にJSONで残る。
 
 `--full` の自動採点は**補助**。最終の正誤は人手（結論一致・捏造なし）。結果は次の2つに分けて出る。
 
@@ -61,5 +63,5 @@ npx tsx scripts/run-eval.ts --full --hide-source   # 元の記事を見せずに
 ## 足し方
 
 1. 誤答・あやしい回答が出たら `docs/eval/<id>.json` を1件追加
-2. 可能なら対応する `web/scripts/smoke/smoke-*.ts` も足す（論点 seed など決定的部分）
+2. LLMに頼らない部分の誤りなら、単体テストも足す
 3. たまに `--full` で通し、落ちたものを直す

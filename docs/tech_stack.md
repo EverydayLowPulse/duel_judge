@@ -8,9 +8,9 @@
 |------|------|------|
 | 配信 | **PWA（Web）** | ストア審査料・審査待ちを避ける。裁定AIにネイティブ必須機能はない |
 | 言語 | **TypeScript** | 慣れている。UIとAPIを同一言語にできる。ボトルネックはLLM待ちなので言語差は効きにくい |
-| 枠組み | **Next.js（App Router）** | TSフルスタック向き。API Route / Server Actions で取得・Gate・LLM呼び出しをサーバ側に置ける |
+| 枠組み | **Next.js（App Router）** | TSフルスタック向き。API Route / Server Actions で取得・引用の照合・LLM呼び出しをサーバ側に置ける |
 | アプリ配置 | **`web/`** | ルートは `docs/` 等のため、実装は `web/` 配下 |
-| 重い処理の場所 | **サーバ側** | カード取得、ルール/Q&A検索、Evidence Gate、LLM呼び出し |
+| 重い処理の場所 | **サーバ側** | カード取得、Q&A検索、引用の照合、LLM呼び出し |
 | クライアント | 表示・カード確定UI・PWA壳 | チャットUI程度 |
 
 ## ローカル起動
@@ -28,11 +28,11 @@ npm run dev
 - ルートディレクトリは **`web/`**
 - 環境変数: `GEMINI_API_KEY`（必須に近い）、任意で `DEEPSEEK_API_KEY` / `LLM_PROVIDER` / `DUEL_JUDGE_DATA`
 - Vercel 上の書き込みキャッシュは未設定時 `/tmp/duel_judge_data`（消える）
-- **総合ルール索引**は `npm run build` 前の `build:rules` で `data/rules/bundled-index.json` に同梱（実行時の PDF 抽出を避ける）
+- **総合ルール全文**は `npm run build` 前の `build:rules` で `data/rules/rules-document.json` に同梱（実行時の PDF 抽出を避ける）
 
 ```bash
 cd web
-npm run build:rules   # 索引だけ再生成
+npm run build:rules   # 総合ルールだけ再生成
 npx vercel --prod
 ```
 
@@ -54,11 +54,9 @@ npx vercel --prod
   - 既定: JSON 一発（スモーク・スクリプト向け）
   - `stream: true` または `Accept: text/event-stream`: SSE（`progress` → `result`）。進捗は段階イベント（回答トークンではない）。`progress.kind` は `status` / `monologue`（出典検証で弾れたあとの見直し独り言）。UI回答は「結論（太字）→推論→根拠一覧」を1枠で表示
   - SSE は約8秒ごとに keepalive（コメント行）。携帯回線の無通信切断を抑止。Vercel Hobby は関数上限約60秒
-- Q&A・総合ルール検索は裁定パイプライン内の `lib/official` / `lib/rules` 経由（公開 HTTP API は置かない）
-- キーワード辞書: `web/src/lib/rules/keywordDictionary.ts`（能力名→ルール節の決定的注入）
-- ルールオントロジー: `web/src/lib/rules/ontology/`（論点→ruleRefs / qaSeeds / 原則とよくある誤推論）
-- 事実モデル: `web/src/lib/judge/facts/`（`ScenarioFacts`。カード属性は公式DBで上書き）
-- 論点分類: `web/src/lib/judge/issues/classifyIssues.ts`
+- Q&Aの検索と総合ルールの読み込みは、裁定パイプライン内の `lib/qa` / `lib/official` / `lib/rules` 経由（公開 HTTP API は置かない）
+- キーワード能力名の一覧: `web/src/lib/cards/keywordNames.ts`（カード名と区別するためだけに使う）
+- 裁定の流れ: `web/src/lib/judge/runJudge.ts`、回答のプロンプト: `web/src/lib/llm/answerFromRules.ts`
 - LLM: モデル単位で選択（UI の縦ピッカー / `POST /api/judge` の `model`）
   - カタログ: `web/src/lib/llm/modelCatalog.ts`（推奨を上位表示）
   - いま選べる: `deepseek-v4-pro` / `deepseek-flash` / `gemini-3.6-flash` / `gemini-3.5-flash-lite`
@@ -84,12 +82,7 @@ npm test   # src/**/*.test.ts
 ```bash
 cd web
 npx tsx scripts/smoke/smoke-confirmed-cards.ts
-npx tsx scripts/smoke/smoke-mana-payment.ts
-npx tsx scripts/smoke/smoke-daishugo-mana.ts
 npx tsx scripts/smoke/smoke-card-resolve-bande.ts
-npx tsx scripts/smoke/smoke-pending-revolution.ts
-npx tsx scripts/smoke/smoke-pending-seal-battle.ts
-npx tsx scripts/smoke/smoke-resolution-order.ts
 ```
 
 ## MVPでやらないこと
@@ -101,13 +94,14 @@ npx tsx scripts/smoke/smoke-resolution-order.ts
 
 ## データ（既存方針）
 
-`docs/project.md` の RAG 方針に従う。
+`docs/project.md` の「RAGデータの方針」に従う。
 
 - ルール・Q&A: ローカルミラー（リポジトリルートの `data/`）
-- **総合ルール索引**: ビルド時に `web/data/rules/bundled-index.json` を生成して同梱（実行時 PDF 抽出を避ける）。ルール改訂時は `npm run build:rules` または再デプロイ
+- **総合ルール全文**: ビルド時に `web/data/rules/rules-document.json` を生成して同梱（実行時 PDF 抽出を避ける）。ルール改訂時は `npm run build:rules` または再デプロイ
 - カード: 全件ミラー（`npm run mirror:cards` → `data/cards/`）を `npm run build:cards` で `web/data/cards/bundled-cards.json` に固めて同梱。ミラーにない新カードだけ都度取得 + TTL付きキャッシュ
+- 公式Q&A: 全件ミラー（`npm run mirror:qa` → `data/qa/` と `data/qa-mirror.json`）。デプロイには含めず、ない環境では公式サイトを検索する
 - 略称辞書: `data/aliases/`（1対N）
-- `data/` は原則 `.gitignore`（`bundled-index.json` / `bundled-cards.json` も生成物として ignore）
+- `data/` は原則 `.gitignore`（`rules-document.json` / `bundled-cards.json` も生成物として ignore）
 
 ## 認証・課金
 

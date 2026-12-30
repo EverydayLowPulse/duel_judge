@@ -2,6 +2,7 @@
 
 - 状態: 採用（一部実装。元の記事を見せない条件での実行まで）
 - 日付: 2026-12-23
+- 補足: 文中の `concepts.ts` と `qaSeeds` は、[ADR 0003](./0003-give-full-rules-without-issue-detection.md) で削除した
 
 ## 課題
 

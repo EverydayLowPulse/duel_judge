@@ -1,4 +1,5 @@
 import type { AnswerDisplayMeta, AnswerPayload, WithholdPayload } from "../answer/types";
+import type { LlmCallRecord } from "../llm/usage";
 import type { ResolveCardNameResult } from "../resolve/types";
 import type { JudgeProgressEvent, JudgeProgressHandler } from "./progress";
 
@@ -29,6 +30,8 @@ export type RunJudgeOptions = {
   onProgress?: JudgeProgressHandler;
   /** 評価用。根拠として渡さない公式Q&A ID */
   excludeQaIds?: string[];
+  /** 答える前に LLM に考えさせる（DeepSeek のみ） */
+  thinking?: boolean;
 };
 
 /** 推論過程パネル用（SSE progress と同型。最終応答にも残す） */
@@ -38,18 +41,14 @@ export type ProcessTraceEntry = Pick<
 >;
 
 type JudgeDebug = {
-  chunkIds: string[];
-  gateFailures?: string[];
-  gateAdjustments?: string[];
-  /** Gate で弾かれた／見直したときの過程（UI用） */
+  /** LLM に渡したカードと公式Q&AのID（総合ルールは常に全文なので含めない） */
+  sourceIds: string[];
+  /** 出典と一致しなかった引用 */
+  citationFailures?: string[];
   processTrace?: ProcessTraceEntry[];
-  /** 例: gemini:gemini-3-flash-preview → deepseek:deepseek-flash */
+  /** 例: plan=deepseek:deepseek-flash → answer=deepseek:deepseek-flash */
   llm?: string;
-  llmCalls?: Array<{
-    provider: "gemini" | "deepseek";
-    model: string;
-    purpose?: string;
-  }>;
+  llmCalls?: LlmCallRecord[];
 };
 
 export type JudgeResponse =

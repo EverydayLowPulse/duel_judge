@@ -6,7 +6,7 @@ import {
 } from "./providerContext";
 import { generateJsonWithDeepseek, getDeepseekModelName } from "./providers/deepseekJson";
 import { generateJsonWithGemini, getGeminiModelName } from "./providers/geminiJson";
-import { recordLlmCall } from "./usage";
+import { recordLlmCall, type LlmTokens } from "./usage";
 
 export type { LlmProvider };
 export type GenerateJsonInput<T> = {
@@ -17,6 +17,8 @@ export type GenerateJsonInput<T> = {
   /** DeepSeek 側の厳密検証用。Gemini でも最終ガードに使う */
   zodSchema: z.ZodType<T>;
   temperature?: number;
+  /** 答える前に考えさせる（DeepSeek のみ。既定は無効） */
+  thinking?: boolean;
   /** 利用ログ用のラベル（例: answer / plan / verify） */
   purpose?: string;
 };
@@ -38,12 +40,7 @@ export async function generateJson<T>(
       throw new Error("LLM_PROVIDER=deepseek ですが DEEPSEEK_API_KEY が未設定です");
     }
     try {
-      const text = await generateJsonWithDeepseek(input);
-      recordLlmCall({
-        provider: "deepseek",
-        model: getDeepseekModelName(),
-        purpose: input.purpose,
-      });
+      const text = await callDeepseek(input);
       return parseWithZod(text, input.zodSchema);
     } catch (error) {
       throw new Error(formatUserFacingLlmError(error));
@@ -84,12 +81,7 @@ export async function generateJson<T>(
           error instanceof Error ? error.message.slice(0, 160) : error,
         );
         try {
-          const text = await generateJsonWithDeepseek(input);
-          recordLlmCall({
-            provider: "deepseek",
-            model: getDeepseekModelName(),
-            purpose: input.purpose,
-          });
+          const text = await callDeepseek(input);
           return parseWithZod(text, input.zodSchema);
         } catch (deepseekError) {
           throw new Error(formatUserFacingLlmError(deepseekError, { geminiAlsoFailed: true }));
@@ -100,18 +92,30 @@ export async function generateJson<T>(
   }
 
   if (hasDeepseek) {
-    const text = await generateJsonWithDeepseek(input);
-    recordLlmCall({
-      provider: "deepseek",
-      model: getDeepseekModelName(),
-      purpose: input.purpose,
-    });
+    const text = await callDeepseek(input);
     return parseWithZod(text, input.zodSchema);
   }
 
   throw new Error(
     "GEMINI_API_KEY も DEEPSEEK_API_KEY も未設定です。web/.env.local を確認してください。",
   );
+}
+
+async function callDeepseek<T>(input: GenerateJsonInput<T>): Promise<string> {
+  let tokens: LlmTokens | undefined;
+  const text = await generateJsonWithDeepseek({
+    ...input,
+    onTokens: (value) => {
+      tokens = value;
+    },
+  });
+  recordLlmCall({
+    provider: "deepseek",
+    model: getDeepseekModelName(),
+    purpose: input.purpose,
+    tokens,
+  });
+  return text;
 }
 
 export function getLlmProvider(): LlmProvider {

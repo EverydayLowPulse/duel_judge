@@ -9,6 +9,7 @@ import {
   type MouseEvent,
 } from "react";
 import { fetchJudge } from "@/lib/judge/fetchJudge";
+import type { EvidenceItem } from "@/lib/answer/types";
 import type { JudgeProgressEvent } from "@/lib/judge/progress";
 import type { JudgeResponse } from "@/lib/judge/types";
 import { DEFAULT_MODEL_ID } from "@/lib/llm/modelCatalog";
@@ -634,12 +635,7 @@ function AnswerMessage({
             {a.evidence.map((ev, i) => (
               <li key={`${ev.url}-${i}`}>
                 <p className="text-xs text-zinc-500">
-                  {ev.type === "qa"
-                    ? "公式Q&A"
-                    : ev.type === "rule"
-                      ? `総合ルール ${ev.rule_ref ?? ""}`.trim()
-                      : "カード"}
-                  {ev.label ? ` · ${ev.label}` : ""}
+                  {evidenceHeading(ev)}
                 </p>
                 <blockquote className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-zinc-800">
                   {ev.quote}
@@ -670,6 +666,17 @@ function AnswerMessage({
   );
 }
 
+/** 種類と出典名。出典名が種類と同じ内容なら繰り返さない */
+function evidenceHeading(ev: EvidenceItem): string {
+  const kind =
+    ev.type === "qa"
+      ? "公式Q&A"
+      : ev.type === "rule"
+        ? `総合ルール ${ev.rule_ref ?? ""}`.trim()
+        : "カード";
+  return ev.label && !kind.includes(ev.label) ? `${kind} · ${ev.label}` : kind;
+}
+
 function formatAnswerForClipboard(
   result: Extract<JudgeResponse, { kind: "answer" }>,
 ): string {
@@ -680,14 +687,7 @@ function formatAnswerForClipboard(
   }
   if (a.evidence.length > 0) {
     const lines = a.evidence.map((ev, i) => {
-      const kind =
-        ev.type === "qa"
-          ? "公式Q&A"
-          : ev.type === "rule"
-            ? `総合ルール ${ev.rule_ref ?? ""}`.trim()
-            : "カード";
-      const head = ev.label ? `${kind} · ${ev.label}` : kind;
-      return `${i + 1}. ${head}\n${ev.quote.trim()}\n${ev.url}`;
+      return `${i + 1}. ${evidenceHeading(ev)}\n${ev.quote.trim()}\n${ev.url}`;
     });
     parts.push(`根拠\n${lines.join("\n\n")}`);
   }

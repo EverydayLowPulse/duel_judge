@@ -1,25 +1,18 @@
 import type { OfficialCard } from "../official/types";
 import { extractSearchKeywords } from "../judge/extractKeywords";
-import { isKnownKeywordAbilityName } from "../rules/keywordDictionary";
+import { isKeywordName } from "../cards/keywordNames";
 import { generateJson } from "./generateJson";
 import { searchPlanModelSchema } from "./schemas";
 
 export type SearchPlan = {
+  /** 質問に出てくるカード名・略称。カードの確定に使う */
   cardMentions: Array<{
     mention: string;
     role: "attacker" | "intermediate" | "ability_source" | "other";
     relevantAbility: string;
   }>;
-  /** 質問に登場するカード・能力など。検索補助専用で、根拠にはしない。 */
-  entities: string[];
-  /** ゲーム中に起きる操作・状態変化を順序に依存しない短い語で表す。 */
-  events: string[];
-  /** 総合ルールに現れそうな汎用概念。 */
-  concepts: string[];
-  /** 公式Q&Aの qa_w に1件ずつ渡す短い検索語。 */
+  /** 公式Q&Aの検索窓に1件ずつ渡す短い検索語 */
   qaQueries: string[];
-  /** ローカル総合ルール索引へ渡す検索語。 */
-  ruleQueries: string[];
 };
 
 const searchPlanSchema = {
@@ -40,49 +33,27 @@ const searchPlanSchema = {
         required: ["mention", "role", "relevantAbility"],
       },
     },
-    entities: { type: "array", items: { type: "string" } },
-    events: { type: "array", items: { type: "string" } },
-    concepts: { type: "array", items: { type: "string" } },
     qaQueries: { type: "array", items: { type: "string" } },
-    ruleQueries: { type: "array", items: { type: "string" } },
   },
-  required: [
-    "cardMentions",
-    "entities",
-    "events",
-    "concepts",
-    "qaQueries",
-    "ruleQueries",
-  ],
+  required: ["cardMentions", "qaQueries"],
 };
 
-const SYSTEM = `あなたはデュエル・マスターズ公式文書の検索プランナーです。
-ユーザーの個別状況を、公式Q&Aや総合ルールに現れる一般的な用語へ抽象化してください。
+const SYSTEM = `あなたはデュエル・マスターズの公式Q&Aを探すための検索語を作ります。
+裁定の結論は出しません。「可能」「不可能」のような結論も検索語に入れません。
 
-重要:
-- これは検索語を作る工程であり、裁定の結論を出す工程ではありません。
-- 「可能」「不可能」など、まだ証明されていない結論を検索語に混ぜないでください。
-- 質問中のカード名・略称を cardMentions に分離してください。推測した別名へ勝手に置換せず、
-  質問に出てきた表記のまま mention に書いてください（例: 「クイかぼ」「ダーバンデ」）。
-- 「〇〇のメタ」「〇〇の置換」のような言い方でも、〇〇がカード略称なら cardMentions に入れてください。
-  role は状況に応じて付け、不明なら other でよい（other でも解決対象にする）。
-  mention にはユーザーの表記を保ち、role と relevantAbility（侵略、革命チェンジ等）を付けてください。
-- キーワード能力名そのもの（例: Zラッシュ、Sトリガー、侵略、革命チェンジ、ニンジャストライク）は
-  カード名ではないので cardMentions に入れないでください。concepts / events / relevantAbility 側へ書いてください。
-- カード固有名・能力名は entities に残しつつ、events と concepts では汎用化してください。
-- events は「攻撃」「使用宣言」「進化」「解決」など、起きた操作を短く列挙してください。
-- concepts は「使用宣言が必要な誘発型能力」「複数の誘発型能力」「解決順序」
-  「ゾーン指定のない能力」など、総合ルールの語彙に寄せてください。
-- qaQueries は公式Q&A検索向けに1〜3語の短い検索語を2〜4件作ってください。
-  固有能力名を含む検索と、汎用概念の検索を両方含めてください。
-- qaQueries の動詞は、質問文をそのまま写さず「選ぶ」「唱える」「攻撃する」のような
-  公式Q&Aに現れやすい基本形にしてください。
-- ruleQueries は総合ルール向けに、概念ごとの短い検索語を2〜5件作ってください。
-- 表記揺れがありそうなら「ニンジャストライク」と「ニンジャ・ストライク」のような候補を含めて構いません。
-- 与えられていないカード名やルール番号を作らないでください。`;
+cardMentions:
+- 質問に出てくるカード名・略称を、質問の表記のまま mention に入れる。別の名前に置き換えない。
+- キーワード能力の名前（侵略、S・トリガーなど）はカード名ではないので入れない。
+- role は質問での役割。分からなければ other。relevantAbility はそのカードの関係する能力名。なければ空文字。
+
+qaQueries:
+- 公式Q&Aの質問文に出てきそうな語を、1〜3語の短い検索語にして3〜5件作る。
+- 質問に出てくる能力名での検索と、起きていることを一般的な言葉にした検索の両方を入れる。
+- 動詞は「選ぶ」「唱える」「攻撃する」のような基本形にする。
+- 与えられていないカード名を作らない。`;
 
 /**
- * 質問を「固有名 → イベント → 汎用ルール概念 → 複数検索語」に変換する。
+ * 質問から、カード名と公式Q&Aの検索語を取り出す。
  * 生成結果は検索にだけ使い、回答の evidence には使わない。
  */
 export async function planSearchWithGemini(input: {
@@ -116,10 +87,7 @@ export async function planSearchWithGemini(input: {
       temperature: 0.1,
       purpose: "plan",
     });
-    return sanitizePlan(parsed, {
-      question: input.question,
-      cards: contextCards,
-    });
+    return sanitizePlan(parsed, { cards: contextCards });
   } catch {
     // 検索プランナーの混雑・一時障害で裁定全体を止めない。
     return deterministicFallback({
@@ -131,72 +99,38 @@ export async function planSearchWithGemini(input: {
 
 function sanitizePlan(
   raw: Partial<SearchPlan>,
-  input: { question: string; cards: OfficialCard[] },
+  input: { cards: OfficialCard[] },
 ): SearchPlan {
-  const keywords = extractSearchKeywords(input.question);
   const rawMentions = cleanCardMentions(raw.cardMentions);
   const keywordMentions = rawMentions
-    .filter((m) => isKnownKeywordAbilityName(m.mention))
+    .filter((m) => isKeywordName(m.mention))
     .map((m) => m.mention);
   const cardMentions = rawMentions
-    .filter((m) => !isKnownKeywordAbilityName(m.mention))
+    .filter((m) => !isKeywordName(m.mention))
     .slice(0, 6);
-  const entities = unique([
+  const qaQueries = unique([
+    ...cleanList(raw.qaQueries).slice(0, 5),
     ...input.cards.map((card) => card.officialName),
-    ...cleanList(raw.entities),
     ...keywordMentions,
-    ...keywords.slice(0, 3),
-  ]);
-  const events = unique(cleanList(raw.events)).slice(0, 8);
-  const concepts = unique([
-    ...cleanList(raw.concepts),
-    ...keywordMentions,
-  ]).slice(0, 8);
-  const qaQueries = unique(
-    [
-      ...cleanList(raw.qaQueries),
-      ...input.cards.map((card) => card.officialName),
-      ...keywordMentions,
-      ...keywords.slice(0, 2),
-    ].map(normalizeQaQuery),
-  ).slice(0, 5);
-  const ruleQueries = unique([
-    ...cleanList(raw.ruleQueries),
-    ...concepts,
-    ...events,
-    ...keywords.slice(0, 2),
-  ]).slice(0, 8);
+  ]).slice(0, 10);
 
-  return {
-    cardMentions,
-    entities,
-    events,
-    concepts,
-    qaQueries,
-    ruleQueries,
-  };
+  return { cardMentions, qaQueries };
 }
 
 function deterministicFallback(input: {
   question: string;
   cards: OfficialCard[];
 }): SearchPlan {
-  const keywords = extractSearchKeywords(input.question);
-  const entities = unique([
-    ...input.cards.map((card) => card.officialName),
-    ...keywords,
-  ]).slice(0, 8);
   return {
     cardMentions: input.cards.map((card) => ({
       mention: card.officialName,
       role: "other" as const,
       relevantAbility: "",
     })),
-    entities,
-    events: [],
-    concepts: [],
-    qaQueries: entities.slice(0, 4),
-    ruleQueries: entities.slice(0, 6),
+    qaQueries: unique([
+      ...input.cards.map((card) => card.officialName),
+      ...extractSearchKeywords(input.question),
+    ]).slice(0, 8),
   };
 }
 
@@ -229,13 +163,6 @@ function cleanList(value: unknown): string[] {
     .filter((v): v is string => typeof v === "string")
     .map((v) => v.replace(/\s+/g, " ").trim())
     .filter((v) => v.length >= 2 && v.length <= 80);
-}
-
-function normalizeQaQuery(value: string): string {
-  return value
-    .replace(/選ばなければ(?:ならない|いけない)/g, "選ぶ")
-    .replace(/\s+/g, " ")
-    .trim();
 }
 
 function unique(values: string[]): string[] {

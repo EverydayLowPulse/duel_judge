@@ -1,28 +1,34 @@
-/**
- * 1回の裁定リクエスト内で呼んだ LLM の記録。
- * AsyncLocalStorage ではなく明示 begin/end（Next Route でも扱いやすい）。
- */
+import { AsyncLocalStorage } from "node:async_hooks";
+
+export type LlmTokens = {
+  input: number;
+  /** input のうち、API のキャッシュが使われた分 */
+  cachedInput: number;
+  output: number;
+};
+
+/** 1回の裁定の中で呼んだ LLM の記録 */
 export type LlmCallRecord = {
   provider: "gemini" | "deepseek";
   model: string;
   /** 呼び出し目的（任意） */
   purpose?: string;
+  tokens?: LlmTokens;
 };
 
-let active: LlmCallRecord[] | null = null;
+const storage = new AsyncLocalStorage<LlmCallRecord[]>();
 
-export function beginLlmUsageCapture(): void {
-  active = [];
+/** fn の中で呼んだ LLM を記録する。同時に動く別の裁定とは混ざらない */
+export async function captureLlmUsage<T>(
+  fn: () => Promise<T>,
+): Promise<{ result: T; calls: LlmCallRecord[] }> {
+  const calls: LlmCallRecord[] = [];
+  const result = await storage.run(calls, fn);
+  return { result, calls };
 }
 
 export function recordLlmCall(record: LlmCallRecord): void {
-  active?.push(record);
-}
-
-export function endLlmUsageCapture(): LlmCallRecord[] {
-  const calls = active ?? [];
-  active = null;
-  return calls;
+  storage.getStore()?.push(record);
 }
 
 /** UI向けの短い要約（例: plan=gemini:… → answer=gemini:…） */

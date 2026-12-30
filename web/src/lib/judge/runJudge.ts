@@ -1,29 +1,16 @@
-import { enrichPrincipleEvidence } from "../answer/enrichPrincipleEvidence";
-import { pruneUnusedRuleEvidence } from "../answer/pruneUnusedRuleEvidence";
-import { runEvidenceGate } from "../answer/evidenceGate";
-import { repairEvidenceQuotes } from "../answer/repairEvidenceQuotes";
-import type {
-  AnswerDisplayMeta,
-  AnswerPayload,
-  EvidenceChunk,
-} from "../answer/types";
-import { generateAnswerWithGemini } from "../llm/gemini";
+import { resolveCitations } from "../answer/citations";
+import { alignConfidence } from "../answer/confidence";
+import type { AnswerDisplayMeta, EvidenceSource } from "../answer/types";
+import { isKeywordName } from "../cards/keywordNames";
+import { answerFromRules } from "../llm/answerFromRules";
 import { planSearchWithGemini } from "../llm/searchPlanner";
 import {
-  verifyScenarioWithGemini,
-  type ScenarioVerification,
-} from "../llm/scenarioVerifier";
-import {
-  formatResolutionOrderConstraints,
-  verifyResolutionOrderWithGemini,
-  type ResolutionOrderVerification,
-} from "../llm/resolutionOrderVerifier";
-import {
-  beginLlmUsageCapture,
-  endLlmUsageCapture,
+  captureLlmUsage,
   summarizeLlmUsage,
+  type LlmCallRecord,
 } from "../llm/usage";
 import { fetchCardDetail } from "../official/card";
+import type { OfficialQa } from "../official/qaTypes";
 import type { OfficialCard } from "../official/types";
 import {
   resolveCardById,
@@ -31,14 +18,10 @@ import {
 } from "../resolve/resolveCardName";
 import type { ResolveCardNameResult } from "../resolve/types";
 import { RULE_PDF_URL } from "../rules/constants";
-import { isKnownKeywordAbilityName } from "../rules/keywordDictionary";
-import { resolveConceptsFromIssues } from "../rules/ontology/resolveConcepts";
-import { formatDeclarationPowerHints } from "./facts/declarationPower";
-import { buildEnrichedScenarioFacts } from "./facts/enrichManaCards";
-import { formatLeaveReplacementHints } from "./facts/leaveReplacement";
-import { formatWrittenAbilityHints } from "./facts/writtenAbilities";
-import { classifyIssues } from "./issues/classifyIssues";
-import { retrieveOfficialSources } from "./retrieveSources";
+import { ensureRulesDocument } from "../rules/ensureRulesDocument";
+import { rulesText } from "../rules/rulesDocument";
+import type { RuleSection } from "../rules/types";
+import { retrieveQaArticles } from "./retrieveQa";
 import {
   buildConfirmedScenarioCards,
   resolveScenarioCards,
@@ -56,6 +39,9 @@ import type {
 export type { JudgeRequest, JudgeResponse, RunJudgeOptions } from "./types";
 export type { JudgeProgressEvent, JudgeProgressStage } from "./progress";
 
+/** 1回の回答に渡す公式Q&Aの上限 */
+const MAX_QA_ARTICLES = 8;
+
 const DISCLAIMER =
   "本回答は公式裁定の代替ではありません。大会ではジャッジに確認してください。";
 
@@ -66,43 +52,33 @@ function displayMeta(): AnswerDisplayMeta {
   };
 }
 
-function finalizeJudgeResponse(
+function withDebug(
   result: JudgeResponse,
-  processTrace?: ProcessTraceEntry[],
+  processTrace: ProcessTraceEntry[],
+  calls: LlmCallRecord[],
 ): JudgeResponse {
-  const calls = endLlmUsageCapture();
-  const llm = summarizeLlmUsage(calls);
-  if (result.kind !== "answer" && result.kind !== "withhold") {
-    return result;
-  }
-  const trace =
-    processTrace && processTrace.length > 0
-      ? processTrace
-      : result.debug?.processTrace;
+  if (result.kind !== "answer" && result.kind !== "withhold") return result;
   return {
     ...result,
     debug: {
-      chunkIds: result.debug?.chunkIds ?? [],
-      gateFailures: result.debug?.gateFailures,
-      gateAdjustments: result.debug?.gateAdjustments,
-      processTrace: trace,
-      llm,
-      llmCalls: calls.length > 0 ? calls : undefined,
+      sourceIds: [],
+      ...result.debug,
+      processTrace,
+      llm: summarizeLlmUsage(calls),
+      llmCalls: calls,
     },
   };
 }
 
-function gateFailureMonologue(failures: string[]): string {
-  const joined = failures.slice(0, 3).join(" / ");
-  return (
-    `出典検証で弾かれた。${joined ? `（${joined}）` : ""}` +
-    " 公式ソースに無い引用や形式の崩れがあるので、同じ公式チャンクだけで見直しを行う。"
-  );
+function citationFailureMonologue(failures: string[]): string {
+  return `引用が出典の文と一致しなかった（${failures.slice(0, 3).join(" / ")}）。出典を写し直す。`;
 }
 
 /**
- * 薄い裁定パイプライン（MVP）:
- * カード解決 → Facts/Issues → 検索 → LLM 検証 → LLM 回答 → Evidence Gate
+ * 裁定の流れ:
+ * カードの確定 → 公式Q&Aの検索 → 総合ルール全文・カード・Q&Aを渡して回答 → 引用の照合
+ *
+ * 質問の論点を分類して処理を分けることはしない。どの質問にも同じ資料の渡し方と手順を使う。
  *
  * options.onProgress で段階進捗を受け取れる（回答トークンのストリームではない）。
  */
@@ -110,10 +86,9 @@ export async function runJudge(
   req: JudgeRequest,
   options?: RunJudgeOptions,
 ): Promise<JudgeResponse> {
-  beginLlmUsageCapture();
   const processTrace: ProcessTraceEntry[] = [];
-  try {
-    const result = await runJudgePipeline(req, {
+  const { result, calls } = await captureLlmUsage(() =>
+    runJudgePipeline(req, {
       ...options,
       onProgress: (event) => {
         processTrace.push({
@@ -124,12 +99,9 @@ export async function runJudge(
         });
         options?.onProgress?.(event);
       },
-    });
-    return finalizeJudgeResponse(result, processTrace);
-  } catch (error) {
-    endLlmUsageCapture();
-    throw error;
-  }
+    }),
+  );
+  return withDebug(result, processTrace, calls);
 }
 
 async function runJudgePipeline(
@@ -282,7 +254,7 @@ async function runJudgePipeline(
     const unresolvedMentions = plan.cardMentions.filter(
       (mention) =>
         mention.role !== "other" &&
-        !isKnownKeywordAbilityName(mention.mention) &&
+        !isKeywordName(mention.mention) &&
         !scenarioCards.some(
           (resolved) =>
             normalizeCardName(resolved.mention) ===
@@ -305,287 +277,118 @@ async function runJudgePipeline(
       };
     }
   }
-  report("build_facts");
-  const { facts, extraCards } = await buildEnrichedScenarioFacts({
-    question,
-    plan,
-    scenarioCards,
-    primaryCard: card,
-    resolveExtraCards: !confirmed,
-  });
-  if (extraCards.length > 0) {
-    scenarioCards.push(...extraCards);
-  }
-  const allCards = uniqueCards(scenarioCards.map((item) => item.card));
-  const entityHints = [
-    ...plan.entities,
-    ...plan.cardMentions.map((item) => item.mention),
-    ...allCards.map((item) => item.officialName),
-  ];
-  const issues = classifyIssues({
-    question,
-    facts,
-    entities: entityHints,
-    cardTexts: allCards.map((item) => item.abilityText),
-  });
-  const concepts = resolveConceptsFromIssues(issues.matches);
-  const enrichedPlan = {
-    ...plan,
-    entities: unique([
-      ...allCards.map((item) => item.officialName),
-      ...plan.entities,
-    ]),
-    qaQueries: unique([
-      ...issues.qaQueries,
-      ...plan.cardMentions
-        .filter((item) => item.relevantAbility)
-        .flatMap((item) => [
-          `${item.relevantAbility} 使用宣言 条件`,
-          `${item.relevantAbility} 攻撃開始時点`,
-        ]),
-      ...plan.qaQueries,
-    ]).slice(0, 7),
-    ruleQueries: unique([
-      ...plan.cardMentions
-        .filter((item) => item.relevantAbility)
-        .map((item) => `${item.relevantAbility} 使用宣言`),
-      ...plan.ruleQueries,
-      ...concepts.ruleRefs,
-    ]).slice(0, 8),
-  };
+  const cards = uniqueCards(scenarioCards.map((item) => item.card));
+
   report("retrieve");
-  const sources = await retrieveOfficialSources({
+  const [rules, qaArticles] = await Promise.all([
+    ensureRulesDocument(),
+    retrieveQaArticles({
+      question,
+      queries: plan.qaQueries,
+      maxArticles: MAX_QA_ARTICLES,
+      excludeQaIds: options?.excludeQaIds,
+    }),
+  ]);
+  const sources: EvidenceSource[] = [
+    ...cards.map(cardSource),
+    ...qaArticles.map(qaSource),
+  ];
+  const citable = [...sources, ...rules.sections.map(ruleSource)];
+  const sourceIds = sources.map((s) => s.id);
+
+  const draftInput = {
     question,
-    plan: enrichedPlan,
-    maxQaArticles: 5,
-    // キーワード辞書・ontology の節を落とさないよう、検索枠より広めに取る。
-    maxRuleHits: 8,
-    seedQaIds: unique([...issues.seedQaIds, ...concepts.qaSeeds]),
-    extraQaQueries: issues.qaQueries,
-    seedRuleRefs: unique([...issues.ruleRefs, ...concepts.ruleRefs]),
-    excludeQaIds: options?.excludeQaIds,
-  });
+    rulesText: rulesText(rules),
+    sources,
+    thinking: options?.thinking,
+  };
+  report("generate_answer");
+  let draft = await answerFromRules(draftInput);
+  report("check_citations");
+  let citations = resolveCitations(draft.evidence, citable);
 
-  const chunks: EvidenceChunk[] = [];
-  for (const scenarioCard of allCards) {
-    chunks.push({
-      id: `card:${scenarioCard.cardId}`,
-      type: "card",
-      label: scenarioCard.officialName,
-      url: scenarioCard.detailUrl,
-      text: cardEvidenceText(scenarioCard),
+  // 引用の写し間違いだけなら直せるので、1回だけ書き直させる
+  if (draft.evidence.length > 0 && citations.failures.length > 0) {
+    report("revise_answer", citationFailureMonologue(citations.failures), {
+      kind: "monologue",
     });
-  }
-  for (const a of sources.qaArticles) {
-    chunks.push({
-      id: `qa:${a.qaId}`,
-      type: "qa",
-      label: "公式Q&A",
-      url: a.url,
-      text: `Q: ${a.question}\nA: ${a.answer}`,
+    draft = await answerFromRules({
+      ...draftInput,
+      citationFailures: citations.failures,
     });
-  }
-  for (const r of sources.ruleHits) {
-    chunks.push({
-      id: `rule:${r.ruleRef}`,
-      type: "rule",
-      label: `総合ルール ${r.ruleRef}`,
-      url: RULE_PDF_URL,
-      text: r.text,
-    });
+    report("check_citations", "見直し後の出典を再照合中…");
+    citations = resolveCitations(draft.evidence, citable);
   }
 
-  const hasQa = chunks.some((c) => c.type === "qa");
-  const hasRule = chunks.some((c) => c.type === "rule");
-  if (!hasQa && !hasRule) {
+  if (citations.failures.length > 0) {
+    const undecided = draft.evidence.length === 0;
     return {
       kind: "withhold",
       withhold: {
         kind: "withhold",
-        reason: "関連する公式Q&A・総合ルールが見つかりませんでした",
-        tried: ["カード名解決", "公式Q&A検索", "総合ルール検索"],
+        reason: undecided
+          ? draft.conclusion || "資料から答えを決められませんでした"
+          : "引用が公式の文章と一致しないため、回答を保留しました",
+        tried: ["公式Q&A検索", "総合ルール全文の参照", "引用の照合"],
         next_hint:
-          "カード正式名を「カード語句」に入れるか、能力名（例: ニンジャストライク）を質問に含めてください。",
+          "関係するカードをすべて選び、状況を具体的に書いて、もう一度試してください。",
       },
       display: displayMeta(),
-      debug: { chunkIds: chunks.map((c) => c.id) },
+      debug: { sourceIds, citationFailures: citations.failures },
     };
   }
 
-  let resolutionOrderVerification: ResolutionOrderVerification | undefined;
-  let scenarioVerification: ScenarioVerification | undefined;
-  if (scenarioCards.length > 0) {
-    // 処理順は質問に関係するときだけ。原則全文は本フェーズ system に閉じ、後段には短い Observation のみ。
-    if (issues.orderRelevant) {
-      report("verify_resolution_order");
-      resolutionOrderVerification = await verifyResolutionOrderWithGemini({
-        question,
-        cards: scenarioCards,
-        chunks,
-        facts,
-      });
-    }
-    report("verify_scenario");
-    scenarioVerification = await verifyScenarioWithGemini({
-      question,
-      cards: scenarioCards,
-      chunks,
-      facts,
-    });
-  }
-  // 宣言条件が unknown でも即 withhold しない。
-  // （DeepSeek 等が慎重に unknown を返すと、召喚置換など無関係な質問まで保留になりやすい）
-  // 検証結果は scenarioAnalysis 経由で回答 LLM を制約する。
-  const declarationUnknown =
-    scenarioVerification?.verdict === "unknown" &&
-    scenarioVerification.declarationChecks.some(
-      (check) => check.conditionSatisfied === "unknown",
-    );
-  const scenarioAnalysis = [
-    formatDeclarationPowerHints(facts.declarationPower ?? []),
-    formatLeaveReplacementHints(facts.leaveReplacement ?? []),
-    formatWrittenAbilityHints(facts.writtenAbilities ?? []),
-    formatResolutionOrderConstraints(resolutionOrderVerification),
-    issues.constraints.length > 0
-      ? `【論点制約（内部。evidenceには引用しない）】\n${issues.constraints
-          .map((c) => `- ${c}`)
-          .join("\n")}`
-      : undefined,
-    concepts.constraints.length > 0
-      ? `【RuleConcept制約（内部。evidenceには引用しない）】\n${concepts.constraints
-          .map((c) => `- ${c}`)
-          .join("\n")}`
-      : undefined,
-    declarationUnknown
-      ? "【宣言条件検証】一部条件が unknown。断定できない点は confidence を下げ、公式チャンクに無い条件は作らない。"
-      : undefined,
-    scenarioVerification
-      ? JSON.stringify(scenarioVerification, null, 2)
-      : undefined,
-  ]
-    .filter(Boolean)
-    .join("\n\n") || undefined;
-
-  const principleRuleRefs = unique([
-    ...issues.ruleRefs,
-    ...concepts.ruleRefs,
-  ]);
-  const principleHints = [
-    ...issues.matches
-      .filter((m) => m.kind === "evolution_effect_carry")
-      .flatMap(() => [
-        "総合ルール 801.2 により、進化（侵略による重ね置きを含む）後も同一クリーチャーとして扱う。適用されていた効果は継続し、『各ターン最初の攻撃』などの回数制限も進化でリセットされない。",
-      ]),
-    ...issues.matches
-      .filter((m) => m.kind === "replacement_effect")
-      .flatMap(() => [
-        "置換効果は原則として連鎖しない。置換ブレイクでシールドが離れる場合、通常ブレイク向けの『シールドゾーンを離れる時、かわりに墓地へ』は適用されず手札に加わる（qa/48504）。",
-        "置換が句点（。）で区切られる文章の一部だけを変えたとき、その句点の範囲だけが置換済み。同じ能力の別句点は別イベントとして残り、一部置換＝能力全体が無効ではない（101.5a）。",
-      ]),
-    // pending_abilities の長文原則は verify_resolution_order の Observation に寄せる（常時積み増ししない）
-  ];
-
-  report("generate_answer");
-  const draft = await generateAnswerWithGemini({
-    question,
-    cardQuery,
-    card,
-    cards: allCards,
-    scenarioAnalysis,
-    chunks,
-  });
-  const enrichedDraft = enrichPrincipleEvidence({
-    answer: draft,
-    chunks,
-    requiredRuleRefs: principleRuleRefs,
-    principleHints,
-  });
-  const quoteRepaired = repairEvidenceQuotes({
-    answer: enrichedDraft.answer,
-    chunks,
-  });
-  const prunedDraft = pruneUnusedRuleEvidence(quoteRepaired.answer);
-  let pruneRemoved = prunedDraft.removed;
-
-  // Gate 前の進捗（中身の草案テキストは推論過程に出さない）
-  report("generate_answer", "回答を組み立てた。出典照合に回す。", {
-    kind: "status",
-  });
-
-  report("evidence_gate");
-  let gate = runEvidenceGate(prunedDraft.answer, chunks);
-  if (!gate.ok) {
-    // 検索は成功していて引用形式だけが壊れた場合に備え、同じ公式チャンクで1回だけ修復する。
-    // 新しい根拠をモデルに作らせず、Evidence Gate は修復後も必ず再実行する。
-    report(
-      "revise_answer",
-      gateFailureMonologue(gate.failures),
-      { kind: "monologue" },
-    );
-    report("revise_answer", "同じ公式チャンクだけで引用を直して再生成する…");
-    const repaired = await generateAnswerWithGemini(
-      {
-        question,
-        cardQuery,
-        card,
-        cards: allCards,
-        scenarioAnalysis,
-        chunks,
-      },
-      { validationFailures: gate.failures },
-    );
-    const enrichedRepaired = enrichPrincipleEvidence({
-      answer: repaired,
-      chunks,
-      requiredRuleRefs: principleRuleRefs,
-      principleHints,
-    });
-    const quoteRepairedAgain = repairEvidenceQuotes({
-      answer: enrichedRepaired.answer,
-      chunks,
-    });
-    const prunedRepaired = pruneUnusedRuleEvidence(quoteRepairedAgain.answer);
-    pruneRemoved = prunedRepaired.removed;
-    report("revise_answer", "見直し後の回答を組み立てた。", {
-      kind: "status",
-    });
-    report("evidence_gate", "見直し後の出典を再照合中…");
-    gate = runEvidenceGate(prunedRepaired.answer, chunks);
-  }
-
-  if (!gate.ok) {
-    report(
-      "revise_answer",
-      "見直しでも出典検証を通らなかった。根拠付きでは答えられないので保留する。",
-      { kind: "monologue" },
-    );
-    return {
-      kind: "withhold",
-      withhold: gate.withhold,
-      display: displayMeta(),
-      debug: {
-        chunkIds: chunks.map((c) => c.id),
-        gateFailures: gate.failures,
-      },
-    };
-  }
-
-  const quoteAdjustments = [
-    ...enrichedDraft.adjustments,
-    ...quoteRepaired.adjustments,
-    ...pruneRemoved.map((ref) => `未使用の rule ${ref} を evidence から除去`),
-  ];
   return {
     kind: "answer",
-    answer: gate.answer,
+    answer: alignConfidence({
+      kind: "answer",
+      resolved_cards: cards.map((item) => ({
+        query:
+          scenarioCards.find((s) => s.card.cardId === item.cardId)?.mention ??
+          item.officialName,
+        official_name: item.officialName,
+        card_id: item.cardId,
+        detail_url: item.detailUrl,
+      })),
+      evidence: citations.evidence,
+      reasoning: draft.reasoning,
+      conclusion: draft.conclusion,
+      confidence: draft.confidence,
+      confidence_note: draft.confidence_note,
+    }),
     display: displayMeta(),
-    debug: {
-      chunkIds: chunks.map((c) => c.id),
-      gateAdjustments:
-        [...quoteAdjustments, ...gate.adjustments].length > 0
-          ? [...quoteAdjustments, ...gate.adjustments]
-          : undefined,
-    },
+    debug: { sourceIds },
+  };
+}
+
+function cardSource(card: OfficialCard): EvidenceSource {
+  return {
+    id: `card:${card.cardId}`,
+    type: "card",
+    label: card.officialName,
+    url: card.detailUrl,
+    text: cardText(card),
+  };
+}
+
+function qaSource(article: OfficialQa): EvidenceSource {
+  return {
+    id: `qa:${article.qaId}`,
+    type: "qa",
+    label: "公式Q&A",
+    url: article.url,
+    text: `Q: ${article.question}\nA: ${article.answer}`,
+  };
+}
+
+function ruleSource(section: RuleSection): EvidenceSource {
+  return {
+    id: `rule:${section.ref}`,
+    type: "rule",
+    label: `総合ルール ${section.ref}`,
+    url: RULE_PDF_URL,
+    text: section.text,
+    rule_ref: section.ref,
   };
 }
 
@@ -620,7 +423,7 @@ async function loadConfirmedCards(
   return out;
 }
 
-function cardEvidenceText(card: OfficialCard): string {
+function cardText(card: OfficialCard): string {
   const faceSummary =
     card.faces?.length > 1
       ? `面数: ${card.faces.length}（ツインパクト等。質問が指す面だけを使う）\n`
@@ -641,10 +444,6 @@ function uniqueCards(cards: OfficialCard[]): OfficialCard[] {
     if (!map.has(card.officialName)) map.set(card.officialName, card);
   }
   return [...map.values()];
-}
-
-function unique(values: string[]): string[] {
-  return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 }
 
 function normalizeCardName(value: string): string {

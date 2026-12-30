@@ -12,10 +12,3 @@ export type OfficialQa = {
   answer: string;
   fetchedAt: string;
 };
-
-export type QaSearchResult = {
-  query: string;
-  hits: QaSearchHit[];
-  /** details=1 のとき本文まで取得したもの */
-  articles?: OfficialQa[];
-};

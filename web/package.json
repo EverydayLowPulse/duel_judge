@@ -4,14 +4,16 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build:rules": "tsx scripts/build-rules-index.ts",
+    "build:rules": "tsx scripts/build-rules-document.ts",
     "prebuild": "npm run build:rules && npm run build:cards",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "mirror:cards": "tsx scripts/mirror-cards.ts",
-    "build:cards": "tsx scripts/build-cards-bundle.ts"
+    "build:cards": "tsx scripts/build-cards-bundle.ts",
+    "mirror:qa": "tsx scripts/mirror-qa.ts",
+    "build:qa": "tsx scripts/build-qa-bundle.ts"
   },
   "dependencies": {
     "@google/genai": "^2.12.0",

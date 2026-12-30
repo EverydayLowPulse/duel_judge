@@ -4,10 +4,9 @@
 
 | ファイル | 内容 |
 |----------|------|
-| [handoff.md](./handoff.md) | 別リポジトリで作り直すための引き継ぎ（理由・失敗・持っていくもの） |
 | [project.md](./project.md) | 全体方針・処理フロー・データ方針・フェーズ |
-| [research/inference_approaches.md](./research/inference_approaches.md) | 研究メモ / ADR（論点駆動の現状と、未採用のステップ駆動実験） |
-| [answer_format.md](./answer_format.md) | 回答JSONスキーマ・Evidence Gate |
+| [research/inference_approaches.md](./research/inference_approaches.md) | 研究メモ（以前の論点駆動の方式と、未採用のステップ駆動実験。今の方式は ADR 0003） |
+| [answer_format.md](./answer_format.md) | 回答JSONスキーマ・引用の照合 |
 | [evaluation.md](./evaluation.md) | 評価セット・採点軸・合格ライン |
 | [eval/](./eval/) | 個別評価ケース（例: 多色マナ支払い） |
 | [adr/](./adr/) | 設計判断の記録（決定、選ばなかった案、見直す条件） |
